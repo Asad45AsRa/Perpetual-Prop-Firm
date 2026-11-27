@@ -100,7 +100,7 @@ export function MarketSelectDialog({
         <span className="text-right">Volume</span>
       </div>
 
-      <ul className="max-h-[343px] overflow-y-auto">
+      <ul className="max-h-[343px] overflow-y-auto [scrollbar-color:rgba(153,128,74,0.5)_transparent] [scrollbar-width:thin]">
         {list.map((m) => (
           <li key={m.symbol} className={cn(ROW, "h-[57px] border-b-[0.7px] border-white/[0.06] pr-[24px] text-[12px] leading-[1.3]", m.symbol === current.symbol && "bg-gold-accent/[0.08]")}>
             <button type="button" onClick={() => toggleFav(m.symbol)} aria-label={favs.has(m.symbol) ? `Remove ${m.symbol} from favorites` : `Add ${m.symbol} to favorites`} aria-pressed={favs.has(m.symbol)} className="flex justify-center text-white/60 hover:text-white">
@@ -133,7 +133,9 @@ export function MarketSelectDialog({
             </button>
           </li>
         ))}
-        {list.length === 0 && <li className="px-[17px] py-[40px] text-center text-[12px] text-white/50">No markets match “{query}”.</li>}
+        {list.length === 0 && (
+          <li className="px-[17px] py-[40px] text-center text-[12px] text-white/50">{query ? `No markets match “${query}”.` : "No markets in this category yet."}</li>
+        )}
       </ul>
     </Dialog>
   );

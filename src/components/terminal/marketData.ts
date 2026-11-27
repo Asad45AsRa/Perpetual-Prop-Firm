@@ -107,6 +107,7 @@ export type LiveTick = {
   nextFundingAt: number | null;
   feedStatus?: string;
   // Only on the REST markets list (not on WS price frames); kept from the first load.
+  marketType?: string;
   maxLeverage?: number;
   takerFeeRate?: number;
   bookGroups?: string[];
@@ -129,6 +130,7 @@ function toTick(m: any, prev?: LiveTick): LiveTick {
     openInterestUsd: keep(num(m.openInterestUsd), prev?.openInterestUsd),
     nextFundingAt: Number.isFinite(num(m.nextFundingAt)) ? num(m.nextFundingAt) : (prev?.nextFundingAt ?? null),
     feedStatus: m.feedStatus ?? prev?.feedStatus,
+    marketType: m.marketType ?? prev?.marketType,
     maxLeverage: Number.isFinite(num(m.maxLeverage)) ? num(m.maxLeverage) : prev?.maxLeverage,
     takerFeeRate: Number.isFinite(num(m.takerFeeRate)) ? num(m.takerFeeRate) : prev?.takerFeeRate,
     bookGroups: m.bookGroups ?? prev?.bookGroups,

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { TraderSidebar } from "@/components/trader-dashboard/TraderSidebar";
 import { AccountBar } from "./AccountBar";
-import { DEFAULT_ACCOUNT_ID, MARKETS, terminalAccounts } from "./data";
+import { DEFAULT_ACCOUNT_ID, MARKETS, baseMarket, terminalAccounts } from "./data";
 import { MarketBar } from "./MarketBar";
 import { useMarketPrices, withLive } from "./marketData";
 import { MarketSelectDialog } from "./MarketSelectDialog";
@@ -28,7 +28,9 @@ export function TerminalPage() {
   const account = terminalAccounts.find((a) => a.id === accountId) ?? terminalAccounts[0];
   // Live prices for every backend market (BTC, ETH today); the rest keep their sample numbers.
   const ticks = useMarketPrices();
-  const markets = MARKETS.map((m) => withLive(m, ticks[m.symbol]));
+  // Only markets the backend serves; BTC fallback while the feed loads or if the backend is down.
+  const symbols = Object.keys(ticks).sort();
+  const markets = (symbols.length ? symbols : [MARKETS[0].symbol]).map((s) => withLive(baseMarket(s, ticks[s]?.marketType), ticks[s]));
   const market = markets.find((m) => m.symbol === symbol) ?? markets[0];
 
   return (

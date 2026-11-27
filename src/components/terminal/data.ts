@@ -118,17 +118,19 @@ const perp = (m: Omit<Market, "name" | "oraclePrice" | "fundingCountdown" | "tak
   ...m,
 });
 
+// Fallback numbers only (shown until the backend feed arrives, or if it is down). The market LIST comes from the backend.
 export const MARKETS: Market[] = [
   perp({ symbol: "BTC", category: "Crypto", icon: `${TERMINAL_ASSETS}/btc.svg`, maxLeverage: 10, markPrice: 59053, change24h: 4.1, volume24h: "$3.07B", openInterest: "$2.08B", fundingRate: -0.0002 }),
   perp({ symbol: "ETH", category: "Crypto", maxLeverage: 10, markPrice: 3120.45, change24h: 2.36, volume24h: "$1.42B", openInterest: "$912M", fundingRate: 0.0011 }),
-  perp({ symbol: "SOL", category: "Crypto", maxLeverage: 5, markPrice: 142.8, change24h: -1.82, volume24h: "$388M", openInterest: "$204M", fundingRate: 0.0008 }),
-  perp({ symbol: "XAU", category: "Commodities", maxLeverage: 10, markPrice: 2385.2, change24h: 0.42, volume24h: "$96M", openInterest: "$61M", fundingRate: 0.0003 }),
-  perp({ symbol: "WTI", category: "Commodities", maxLeverage: 5, markPrice: 78.41, change24h: -0.93, volume24h: "$41M", openInterest: "$22M", fundingRate: 0.0002 }),
-  perp({ symbol: "EURUSD", category: "FX", maxLeverage: 10, markPrice: 1.0842, change24h: 0.12, volume24h: "$57M", openInterest: "$30M", fundingRate: 0.0001 }),
-  perp({ symbol: "AAPL", category: "Stocks", maxLeverage: 5, markPrice: 228.15, change24h: 1.05, volume24h: "$28M", openInterest: "$14M", fundingRate: 0.0004 }),
-  perp({ symbol: "NVDA", category: "Stocks", maxLeverage: 5, markPrice: 131.62, change24h: -2.4, volume24h: "$33M", openInterest: "$19M", fundingRate: 0.0005 }),
-  perp({ symbol: "SPX", category: "Indices", maxLeverage: 10, markPrice: 5610.4, change24h: 0.64, volume24h: "$74M", openInterest: "$48M", fundingRate: 0.0002 }),
 ];
+
+/** Backend MarketType -> terminal category tab. */
+const CATEGORY: Record<string, MarketCategory> = { CRYPTO: "Crypto", COMMODITY: "Commodities", FX: "FX", EQUITY: "Stocks", INDEX: "Indices" };
+
+/** Base entry for a backend symbol: our fallback row if we have one, otherwise an empty one the live feed fills in. */
+export const baseMarket = (symbol: string, marketType?: string): Market =>
+  MARKETS.find((m) => m.symbol === symbol) ??
+  perp({ symbol, category: CATEGORY[marketType ?? ""] ?? "Crypto", maxLeverage: 1, markPrice: 0, change24h: 0, volume24h: "—", openInterest: "—", fundingRate: 0 });
 
 /** Default market; also the market of the mock fills / orders / funding rows. */
 export const market = MARKETS[0];
