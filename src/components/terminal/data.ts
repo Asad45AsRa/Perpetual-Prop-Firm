@@ -102,6 +102,12 @@ export type Market = {
   fundingRate: number;
   fundingCountdown: string;
   takerFee: number;
+  /** Set when the numbers come from the backend feed (see marketData.withLive). */
+  live?: boolean;
+  /** Epoch ms of the next funding; the bar counts down to it. */
+  nextFundingAt?: number;
+  /** Price steps the backend can group the book by, e.g. ["1","2","5","10"]. */
+  bookGroups?: string[];
 };
 
 const perp = (m: Omit<Market, "name" | "oraclePrice" | "fundingCountdown" | "takerFee">): Market => ({

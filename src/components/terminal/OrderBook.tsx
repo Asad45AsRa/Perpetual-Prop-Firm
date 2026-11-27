@@ -2,51 +2,78 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { BOOK_GROUPS, asks, bids, fmtNum, fmtPrice, midPrice, priceScale, recentTrades, spreadPct, type BookLevel, type Market } from "./data";
+import { BOOK_GROUPS, asks as demoAsks, bids as demoBids, fmtNum, fmtPrice, midPrice, priceScale, recentTrades, spreadPct, type Market } from "./data";
+import { useBookAndTrades, type LiveLevel } from "./marketData";
 import { PanelTabs, Segmented } from "./ui";
 
 const TABS = ["Order Book", "Trades"] as const;
+const DEPTH = 7;
 type Unit = "base" | "USD";
+type Row = { price: number; size: number; total: number };
 
 const GRID = "grid grid-cols-[1fr_1fr_1fr] items-center";
 
-/** Groups a price to the selected tick (Exact keeps the raw price). */
-const grouped = (price: number, group: (typeof BOOK_GROUPS)[number]) => {
-  if (group === "Exact") return fmtPrice(price);
-  const tick = Number(group);
-  return fmtNum(Math.round(price / tick) * tick, 0);
-};
+/** Best-first levels -> rows with running totals (total grows away from the spread). */
+function withTotals(levels: LiveLevel[]): Row[] {
+  let total = 0;
+  return levels.slice(0, DEPTH).map((l) => ({ ...l, total: (total += l.size) }));
+}
 
-function Row({ level, side, max, group, unit, k }: { level: BookLevel; side: "ask" | "bid"; max: number; group: (typeof BOOK_GROUPS)[number]; unit: Unit; k: number }) {
-  const price = level.price * k;
-  const size = unit === "base" ? fmtNum(level.size, 3) : fmtNum(level.size * price, 0);
-  const total = unit === "base" ? fmtNum(level.total, 3) : fmtNum(level.total * price, 0);
+/** Sample books only: round a price to the selected step ("Exact" keeps it). The live book is grouped by the backend. */
+const roundTo = (price: number, group: string) => (group === "Exact" ? price : Math.round(price / Number(group)) * Number(group));
+
+function BookRow({ row, side, max, unit }: { row: Row; side: "ask" | "bid"; max: number; unit: Unit }) {
+  const size = unit === "base" ? fmtNum(row.size, 3) : fmtNum(row.size * row.price, 0);
+  const total = unit === "base" ? fmtNum(row.total, 3) : fmtNum(row.total * row.price, 0);
   return (
     <li className={cn(GRID, "relative h-[21px] px-[16px] text-[12px] leading-none")}>
       {/* Depth bar: share of the deepest cumulative total on screen */}
       <span
         aria-hidden
         className={cn("absolute inset-y-0 left-[16px]", side === "ask" ? "bg-[rgba(255,70,70,0.14)]" : "bg-[rgba(81,255,171,0.12)]")}
-        style={{ width: `calc((100% - 32px) * ${level.total / max})` }}
+        style={{ width: `calc((100% - 32px) * ${max ? row.total / max : 0})` }}
       />
-      <span className={cn("relative pl-[6px]", side === "ask" ? "text-trade-short" : "text-trade-long")}>{grouped(price, group)}</span>
+      <span className={cn("relative pl-[6px]", side === "ask" ? "text-trade-short" : "text-trade-long")}>{fmtPrice(row.price)}</span>
       <span className="relative text-center text-white">{size}</span>
       <span className="relative text-right text-white">{total}</span>
     </li>
   );
 }
 
-/** Figma order book: grouping + unit toggles, 7 asks, spread, 7 bids, buy / sell pressure bar. Trades tab lists recent fills. */
-export function OrderBook({ market }: { market: Market }) {
-  const k = priceScale(market);
-  const units = [market.symbol, "USD"];
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Order Book");
-  const [group, setGroup] = useState<(typeof BOOK_GROUPS)[number]>("Exact");
-  const [unit, setUnit] = useState<Unit>("base");
+const timeOf = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12: false });
 
-  const max = Math.max(asks[0].total, bids[bids.length - 1].total);
-  const bidTotal = bids[bids.length - 1].total;
-  const buyPct = Math.round((bidTotal / (bidTotal + asks[0].total)) * 100);
+/**
+ * Figma order book: grouping + unit toggles, 7 asks, spread, 7 bids, buy / sell pressure bar; Trades tab lists recent fills.
+ * Live from the backend for its markets (REST snapshot + WS "book" / "trades"); sample data for the rest.
+ */
+export function OrderBook({ market }: { market: Market }) {
+  const units = [market.symbol, "USD"];
+  const groups = market.bookGroups?.length ? ["Exact", ...market.bookGroups] : [...BOOK_GROUPS];
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Order Book");
+  const [group, setGroup] = useState("Exact");
+  const [unit, setUnit] = useState<Unit>("base");
+  const { book, trades } = useBookAndTrades(market.symbol, group === "Exact" ? "" : group, DEPTH);
+
+  const live = !!book && book.bids.length > 0 && book.asks.length > 0;
+  const k = priceScale(market);
+  // Asks are shown highest first (best ask sits right above the spread); bids best first.
+  const askRows = live
+    ? withTotals(book.asks).reverse()
+    : demoAsks.map((l) => ({ ...l, price: roundTo(l.price * k, group) }));
+  const bidRows = live ? withTotals(book.bids) : demoBids.map((l) => ({ ...l, price: roundTo(l.price * k, group) }));
+
+  const bestAsk = askRows[askRows.length - 1]?.price ?? 0;
+  const bestBid = bidRows[0]?.price ?? 0;
+  const mid = live ? (bestAsk + bestBid) / 2 : midPrice * k;
+  const spread = live && mid ? ((bestAsk - bestBid) / mid) * 100 : spreadPct;
+  const askTotal = askRows[0]?.total ?? 0;
+  const bidTotal = bidRows[bidRows.length - 1]?.total ?? 0;
+  const max = Math.max(askTotal, bidTotal);
+  const buyPct = askTotal + bidTotal ? Math.round((bidTotal / (askTotal + bidTotal)) * 100) : 50;
+
+  const tradeRows = trades.length
+    ? trades.map((t) => ({ key: t.tid, price: t.price, size: t.size, time: timeOf(t.time), side: t.side }))
+    : recentTrades.map((t, i) => ({ key: String(i), price: t.price * k, size: t.size, time: t.time, side: t.side }));
 
   return (
     <section aria-label="Order book" className="flex flex-col bg-gold-accent/[0.09]">
@@ -55,7 +82,7 @@ export function OrderBook({ market }: { market: Market }) {
       {tab === "Order Book" ? (
         <>
           <div className="flex items-center justify-between gap-[6px] px-[14px] pt-[15px]">
-            <Segmented options={BOOK_GROUPS} value={group} onChange={setGroup} label="Price grouping" className="gap-[2px] p-[5px]" itemClassName="px-[7px]" />
+            <Segmented options={groups} value={group} onChange={setGroup} label="Price grouping" className="gap-[2px] p-[5px]" itemClassName="px-[7px]" />
             <Segmented options={units} value={unit === "base" ? market.symbol : "USD"} onChange={(u) => setUnit(u === "USD" ? "USD" : "base")} label="Size unit" className="gap-[2px] p-[5px]" itemClassName="px-[7px]" />
           </div>
 
@@ -66,19 +93,19 @@ export function OrderBook({ market }: { market: Market }) {
           </div>
 
           <ul aria-label="Asks" className="mt-[11px] flex flex-col gap-[2.6px]">
-            {asks.map((l) => (
-              <Row key={`a${l.price}`} level={l} side="ask" max={max} group={group} unit={unit} k={k} />
+            {askRows.map((r) => (
+              <BookRow key={`a${r.price}`} row={r} side="ask" max={max} unit={unit} />
             ))}
           </ul>
 
           <div className="flex items-center justify-between px-[16px] py-[12px]">
-            <span className="text-[16px] leading-none text-white">{fmtPrice(midPrice * k)}</span>
-            <span className="text-[10px] leading-none text-white/50">Spread {spreadPct.toFixed(3)}%</span>
+            <span className="text-[16px] leading-none text-white">{fmtPrice(mid)}</span>
+            <span className="text-[10px] leading-none text-white/50">Spread {spread.toFixed(3)}%</span>
           </div>
 
           <ul aria-label="Bids" className="flex flex-col gap-[2.6px]">
-            {bids.map((l) => (
-              <Row key={`b${l.price}`} level={l} side="bid" max={max} group={group} unit={unit} k={k} />
+            {bidRows.map((r) => (
+              <BookRow key={`b${r.price}`} row={r} side="bid" max={max} unit={unit} />
             ))}
           </ul>
 
@@ -99,9 +126,9 @@ export function OrderBook({ market }: { market: Market }) {
             <span className="text-right">Time</span>
           </div>
           <ul aria-label="Recent trades" className="mt-[12px] flex flex-col gap-[7px] pb-[16px]">
-            {recentTrades.map((t, i) => (
-              <li key={i} className={cn(GRID, "px-[16px] text-[12px] leading-none")}>
-                <span className={t.side === "buy" ? "text-trade-long" : "text-trade-short"}>{fmtPrice(t.price * k)}</span>
+            {tradeRows.slice(0, 23).map((t) => (
+              <li key={t.key} className={cn(GRID, "px-[16px] text-[12px] leading-none")}>
+                <span className={t.side === "buy" ? "text-trade-long" : "text-trade-short"}>{fmtPrice(t.price)}</span>
                 <span className="text-white">{fmtNum(t.size, 4)}</span>
                 <span className="text-right text-white">{t.time}</span>
               </li>

@@ -14,7 +14,7 @@ export function EquityChart({ data }: { data: EquityData }) {
     let dispose = () => {};
 
     // Loaded on demand: the chart library touches the browser, so it must not run during server rendering
-    import("lightweight-charts").then(({ createChart, LineStyle }) => {
+    import("lightweight-charts").then(({ createChart, LineSeries, LineStyle }) => {
       const el = ref.current;
       if (cancelled || !el) return;
 
@@ -27,9 +27,9 @@ export function EquityChart({ data }: { data: EquityData }) {
         rightPriceScale: { borderVisible: false },
       });
 
-      const equity = chart.addLineSeries({ color: "#d4b678", lineWidth: 2, title: "Equity" });
+      const equity = chart.addSeries(LineSeries, { color: "#d4b678", lineWidth: 2, title: "Equity" });
       equity.setData(data.points.map((p) => ({ time: p.time as UTCTimestamp, value: p.equity })));
-      const balance = chart.addLineSeries({ color: "#8a8a8a", lineWidth: 1, title: "Balance" });
+      const balance = chart.addSeries(LineSeries, { color: "#8a8a8a", lineWidth: 1, title: "Balance" });
       balance.setData(data.points.map((p) => ({ time: p.time as UTCTimestamp, value: p.balance })));
 
       const line = (price: number, color: string, title: string) =>

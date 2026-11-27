@@ -1,8 +1,24 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ChevronDown, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { fmtPrice, type Market } from "./data";
 import { Divider, MarketIcon, Stat } from "./ui";
+
+/** mm:ss until the next funding, ticking every second. */
+function Countdown({ to }: { to: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const s = Math.max(0, Math.floor((to - now) / 1000));
+  return (
+    <>
+      {String(Math.floor(s / 60)).padStart(2, "0")}:{String(s % 60).padStart(2, "0")}
+    </>
+  );
+}
 
 /** Figma market strip: market picker, mark / oracle price, volume, open interest, funding + countdown, order-book toggle. */
 export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook }: { market: Market; onPickMarket: () => void; bookOpen: boolean; onToggleBook: () => void }) {
@@ -38,7 +54,7 @@ export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook }: { ma
                 {market.fundingRate > 0 ? "+" : ""}
                 {market.fundingRate.toFixed(4)}%
               </span>
-              <span className="ml-[14px] text-white/50">{market.fundingCountdown}</span>
+              <span className="ml-[14px] text-white/50">{market.nextFundingAt ? <Countdown to={market.nextFundingAt} /> : market.fundingCountdown}</span>
             </>
           }
         />

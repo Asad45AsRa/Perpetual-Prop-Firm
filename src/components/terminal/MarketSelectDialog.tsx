@@ -3,14 +3,27 @@
 import { useMemo, useState } from "react";
 import { Search, Star, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { MARKETS, MARKET_CATEGORIES, fmtPrice, type Market } from "./data";
+import { MARKET_CATEGORIES, fmtPrice, type Market } from "./data";
 import { Dialog, MarketIcon } from "./ui";
 
 type Filter = (typeof MARKET_CATEGORIES)[number] | "Favorites";
 const ROW = "grid grid-cols-[44px_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)] items-center";
 
 /** Figma "Market Select Options": search, category chips, favourites, market table. */
-export function MarketSelectDialog({ open, onClose, current, onSelect }: { open: boolean; onClose: () => void; current: Market; onSelect: (m: Market) => void }) {
+export function MarketSelectDialog({
+  open,
+  onClose,
+  markets,
+  current,
+  onSelect,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** Markets with live prices applied where the backend has them. */
+  markets: Market[];
+  current: Market;
+  onSelect: (m: Market) => void;
+}) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("All");
   // shortcut: favourites live in component state; persist per user once the API has a watchlist.
@@ -18,12 +31,12 @@ export function MarketSelectDialog({ open, onClose, current, onSelect }: { open:
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return MARKETS.filter(
+    return markets.filter(
       (m) =>
         (filter === "All" || (filter === "Favorites" ? favs.has(m.symbol) : m.category === filter)) &&
         (!q || m.symbol.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q)),
     );
-  }, [query, filter, favs]);
+  }, [markets, query, filter, favs]);
 
   const toggleFav = (s: string) =>
     setFavs((prev) => {
@@ -36,7 +49,7 @@ export function MarketSelectDialog({ open, onClose, current, onSelect }: { open:
   return (
     <Dialog open={open} onClose={onClose} label="Select market" className="max-w-[676px]">
       <div className="relative px-[17px] pt-[19px]">
-        <p className="text-[12px] text-white/50">{MARKETS.length} Markets</p>
+        <p className="text-[12px] text-white/50">{markets.length} Markets</p>
         <h2 className="mt-[6px] text-[20px] leading-none">Explore markets to trade.</h2>
         <button
           type="button"

@@ -4,8 +4,9 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { TraderSidebar } from "@/components/trader-dashboard/TraderSidebar";
 import { AccountBar } from "./AccountBar";
-import { DEFAULT_ACCOUNT_ID, MARKETS, terminalAccounts, type Market } from "./data";
+import { DEFAULT_ACCOUNT_ID, MARKETS, terminalAccounts } from "./data";
 import { MarketBar } from "./MarketBar";
+import { useMarketPrices, withLive } from "./marketData";
 import { MarketSelectDialog } from "./MarketSelectDialog";
 import { OrderBook } from "./OrderBook";
 import { OrderForm } from "./OrderForm";
@@ -22,9 +23,13 @@ export function TerminalPage() {
   const [accountId, setAccountId] = useState(DEFAULT_ACCOUNT_ID);
   const [bookOpen, setBookOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [market, setMarket] = useState<Market>(MARKETS[0]);
+  const [symbol, setSymbol] = useState(MARKETS[0].symbol);
   const [marketOpen, setMarketOpen] = useState(false);
   const account = terminalAccounts.find((a) => a.id === accountId) ?? terminalAccounts[0];
+  // Live prices for every backend market (BTC, ETH today); the rest keep their sample numbers.
+  const ticks = useMarketPrices();
+  const markets = MARKETS.map((m) => withLive(m, ticks[m.symbol]));
+  const market = markets.find((m) => m.symbol === symbol) ?? markets[0];
 
   return (
     <div className="flex min-h-screen bg-ink">
@@ -50,7 +55,8 @@ export function TerminalPage() {
 
           {bookOpen && (
             <div className="min-w-0 xl:col-start-2 xl:row-start-1">
-              <OrderBook market={market} />
+              {/* Keyed by symbol: grouping steps differ per market, so the book starts fresh on a switch. */}
+              <OrderBook key={market.symbol} market={market} />
             </div>
           )}
 
@@ -60,7 +66,7 @@ export function TerminalPage() {
         </div>
       </main>
 
-      <MarketSelectDialog open={marketOpen} onClose={() => setMarketOpen(false)} current={market} onSelect={setMarket} />
+      <MarketSelectDialog open={marketOpen} onClose={() => setMarketOpen(false)} markets={markets} current={market} onSelect={(m) => setSymbol(m.symbol)} />
     </div>
   );
 }

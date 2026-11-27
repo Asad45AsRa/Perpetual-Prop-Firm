@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronUp, Info, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fmtNum, fmtPrice, fmtUsd, midPrice, priceScale, type Market, type TerminalAccount } from "./data";
+import { fmtNum, fmtPrice, fmtUsd, type Market, type TerminalAccount } from "./data";
 import { LeverageDialog } from "./LeverageDialog";
 import { Checkbox, PanelTabs, Segmented } from "./ui";
 
@@ -250,7 +250,7 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
             </label>
             <div className={cn(field, "mt-[12px]")}>
               <input id="limit-price" inputMode="decimal" value={limitText} onChange={(e) => decimal.test(e.target.value) && setLimitText(e.target.value)} placeholder="0" className={input} />
-              <button type="button" onClick={() => setLimitText(String(+(midPrice * priceScale(market)).toFixed(price < 10 ? 4 : 1)))} className="text-[12px] text-gold-accent">
+              <button type="button" onClick={() => setLimitText(String(+market.markPrice.toFixed(market.markPrice < 10 ? 4 : 1)))} className="text-[12px] text-gold-accent">
                 Mid
               </button>
               <span className="bg-gold-accent/15 px-[8px] py-[5px] text-[12px] text-white">USDC</span>
