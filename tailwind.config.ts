@@ -19,6 +19,12 @@ const config: Config = {
           accent: "#99804A",
         },
         success: "#22c55e",
+        // Terminal (Figma): long / buy, short / sell / breach, daily-loss blue
+        trade: {
+          long: "#1CB779",
+          short: "#E14040",
+          blue: "#3253F5",
+        },
         field: "#0d0d0d",
         line: "rgba(255,255,255,0.08)",
       },

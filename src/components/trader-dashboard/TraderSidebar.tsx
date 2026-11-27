@@ -3,16 +3,16 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Lock, TrendingUp, X, type LucideIcon } from "lucide-react";
+import { Lock, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DASH_ASSETS } from "@/components/affiliate-dashboard/data";
 import { TRADER_BASE } from "./data";
 import { TraderNavIcon, type TraderNavIconName } from "./TraderNavIcon";
 
-type NavItem = {
+export type NavItem = {
   label: string;
   href: string;
-  /** Figma icon (gold gradient when active) or a lucide fallback (Terminal has no export yet). */
+  /** Figma icon (gold gradient when active) or a lucide icon. */
   icon: TraderNavIconName | LucideIcon;
   locked?: boolean;
   /** Extra routes that also highlight this item (e.g. the demo page lives under Challenges). */
@@ -20,16 +20,16 @@ type NavItem = {
 };
 
 // TODO(routes): Payouts, Competitions, Purchase History and Settings pages aren't built yet.
-const NAV: NavItem[] = [
+export const NAV: NavItem[] = [
   { label: "Home", href: TRADER_BASE, icon: "home" },
   { label: "Challenges", href: `${TRADER_BASE}/challenges`, icon: "challenges", also: [`${TRADER_BASE}/demo`] },
-  { label: "Terminal", href: "/terminal", icon: TrendingUp },
+  { label: "Terminal", href: "/terminal", icon: "terminal" },
   { label: "Accounts", href: `${TRADER_BASE}/accounts`, icon: "accounts" },
   { label: "Payouts", href: `${TRADER_BASE}/payouts`, icon: "payouts" },
   { label: "Competitions", href: `${TRADER_BASE}/competitions`, icon: "competitions", locked: true },
 ];
 
-const FOOTER_NAV: NavItem[] = [
+export const FOOTER_NAV: NavItem[] = [
   { label: "Purchase History", href: `${TRADER_BASE}/purchases`, icon: "history" },
   { label: "Settings", href: `${TRADER_BASE}/settings`, icon: "settings" },
 ];

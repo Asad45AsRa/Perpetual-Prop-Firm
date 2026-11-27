@@ -1,5 +1,8 @@
-import { PagePlaceholder } from "@/components/ui/page-placeholder";
+import type { Metadata } from "next";
+import { TerminalPage } from "@/components/terminal/TerminalPage";
 
-export default function TerminalPage() {
-  return <PagePlaceholder title="Terminal" />;
+export const metadata: Metadata = { title: "Terminal" };
+
+export default function Page() {
+  return <TerminalPage />;
 }
