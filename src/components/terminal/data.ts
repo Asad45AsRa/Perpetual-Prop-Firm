@@ -113,15 +113,15 @@ export type Market = {
 const perp = (m: Omit<Market, "name" | "oraclePrice" | "fundingCountdown" | "takerFee">): Market => ({
   name: "Perpetual USD",
   oraclePrice: m.markPrice,
-  fundingCountdown: "31:17",
+  fundingCountdown: "--:--",
   takerFee: 0.00045,
   ...m,
 });
 
-// Fallback numbers only (shown until the backend feed arrives, or if it is down). The market LIST comes from the backend.
+// Static extras per symbol (icon, label). Prices and limits always come from the backend feed; the market LIST comes from the backend.
 export const MARKETS: Market[] = [
-  perp({ symbol: "BTC", category: "Crypto", icon: `${TERMINAL_ASSETS}/btc.svg`, maxLeverage: 10, markPrice: 59053, change24h: 4.1, volume24h: "$3.07B", openInterest: "$2.08B", fundingRate: -0.0002 }),
-  perp({ symbol: "ETH", category: "Crypto", maxLeverage: 10, markPrice: 3120.45, change24h: 2.36, volume24h: "$1.42B", openInterest: "$912M", fundingRate: 0.0011 }),
+  perp({ symbol: "BTC", category: "Crypto", icon: `${TERMINAL_ASSETS}/btc.svg`, maxLeverage: 1, markPrice: 0, change24h: 0, volume24h: "—", openInterest: "—", fundingRate: 0 }),
+  perp({ symbol: "ETH", category: "Crypto", maxLeverage: 1, markPrice: 0, change24h: 0, volume24h: "—", openInterest: "—", fundingRate: 0 }),
 ];
 
 /** Backend MarketType -> terminal category tab. */
@@ -135,9 +135,6 @@ export const baseMarket = (symbol: string, marketType?: string): Market =>
 /** Default market; also the market of the mock fills / orders / funding rows. */
 export const market = MARKETS[0];
 
-/** Mock book, candles and trades are drawn around BTC; other markets reuse them scaled to their price. */
-export const priceScale = (m: Market) => m.markPrice / market.markPrice;
-
 /** Price with decimals that suit its size (1.0842, 142.80, 59,053). */
 export const fmtPrice = (n: number) => fmtNum(n, n < 10 ? 4 : n < 1000 ? 2 : n % 1 ? 1 : 0);
 
@@ -146,67 +143,10 @@ export const LEVERAGE_OPTIONS = [1, 2, 5, 10] as const;
 export const CHART_INTERVALS = ["5m", "15m", "1h", "D", "W"] as const;
 export type ChartInterval = (typeof CHART_INTERVALS)[number];
 
-/* ---------- Candles (deterministic so server and client render the same) ---------- */
+/* ---------- Candles ---------- */
+// Candles, order book and trades all come from the backend (see marketData.ts); no sample data lives here.
 
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume: number };
-
-function seeded(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
-}
-
-const INTERVAL_SECONDS: Record<ChartInterval, number> = { "5m": 300, "15m": 900, "1h": 3600, D: 86400, W: 604800 };
-
-export function makeCandles(interval: ChartInterval, count = 160): Candle[] {
-  const rand = seeded(interval.length * 7919 + count);
-  const step = INTERVAL_SECONDS[interval];
-  const end = Math.floor(Date.UTC(2026, 10, 26, 12) / 1000);
-  let price = 57800;
-  const out: Candle[] = [];
-  for (let i = 0; i < count; i++) {
-    const drift = (rand() - 0.47) * 260;
-    const open = price;
-    const close = Math.max(1000, open + drift);
-    const high = Math.max(open, close) + rand() * 140;
-    const low = Math.min(open, close) - rand() * 140;
-    out.push({ time: end - (count - i) * step, open, high, low, close, volume: 40 + rand() * 160 });
-    price = close;
-  }
-  return out;
-}
-
-/* ---------- Order book & trades ---------- */
-
-export type BookLevel = { price: number; size: number; total: number };
-
-function levels(start: number, dir: 1 | -1, rand: () => number): BookLevel[] {
-  let total = 0;
-  return Array.from({ length: 7 }, (_, i) => {
-    const size = +(5 + rand() * 15).toFixed(3);
-    total += size;
-    return { price: start + dir * i * 23.5, size, total: +total.toFixed(3) };
-  });
-}
-
-const bookRand = seeded(42);
-/** Asks are listed highest first (top of the book is closest to the spread). */
-export const asks = levels(58950, 1, bookRand).reverse();
-export const bids = levels(58901, -1, bookRand);
-export const midPrice = 58925.5;
-export const spreadPct = 0.002;
-export const BOOK_GROUPS = ["Exact", "1", "10", "100"] as const;
-
-export type RecentTrade = { price: number; size: number; time: string; side: "buy" | "sell" };
-const tradeRand = seeded(7);
-export const recentTrades: RecentTrade[] = Array.from({ length: 23 }, (_, i) => ({
-  price: 58925 + Math.round((tradeRand() - 0.5) * 60),
-  size: +(tradeRand() * 0.3).toFixed(4),
-  time: `12:23:${String(59 - i * 2).padStart(2, "0")}`,
-  side: tradeRand() > 0.45 ? "buy" : "sell",
-}));
 
 /* ---------- Bottom tables ---------- */
 

@@ -6,7 +6,7 @@ import { TraderSidebar } from "@/components/trader-dashboard/TraderSidebar";
 import { AccountBar } from "./AccountBar";
 import { DEFAULT_ACCOUNT_ID, MARKETS, baseMarket, terminalAccounts } from "./data";
 import { MarketBar } from "./MarketBar";
-import { useMarketPrices, withLive } from "./marketData";
+import { useMarketFeed, withLive } from "./marketData";
 import { MarketSelectDialog } from "./MarketSelectDialog";
 import { OrderBook } from "./OrderBook";
 import { OrderForm } from "./OrderForm";
@@ -39,16 +39,44 @@ export function TerminalPage() {
     () => (liveMode ? metas.map((m) => toLiveAccountView(m, m.id === selectedId ? stream.overview : null, m.id === selectedId ? (risk.data ?? null) : null)) : terminalAccounts),
     [liveMode, metas, selectedId, stream.overview, risk.data],
   );
-  // Live prices for every backend market (BTC, ETH today); the rest keep their sample numbers.
-  const ticks = useMarketPrices();
-  // Only markets the backend serves; BTC fallback while the feed loads or if the backend is down.
-  const symbols = Object.keys(ticks).sort();
-  const markets = (symbols.length ? symbols : [MARKETS[0].symbol]).map((s) => withLive(baseMarket(s, ticks[s]?.marketType), ticks[s]));
+  // Markets and live prices come ONLY from the backend (REST list + WS "price" frames). No sample markets.
+  const { ticks, status: feedState, error: feedError } = useMarketFeed();
+  const markets = Object.keys(ticks)
+    .sort()
+    .map((s) => withLive(baseMarket(s, ticks[s]?.marketType), ticks[s]));
   const market = markets.find((m) => m.symbol === symbol) ?? markets[0];
   const picked = accounts.find((a) => a.id === (selectedId ?? accountId)) ?? accounts[0];
   // The account bar's "Oracle price" is the selected market's oracle price.
-  const account = isLive(picked) ? { ...picked, oraclePrice: market.oraclePrice } : picked;
+  const account = isLive(picked) && market ? { ...picked, oraclePrice: market.oraclePrice } : picked;
   const live: LiveAccount | null = isLive(account) ? account : null;
+
+  // Nothing from the backend yet: say so instead of drawing made-up markets.
+  if (!market) {
+    return (
+      <div className="flex min-h-screen bg-ink">
+        <TerminalRail />
+        <div className="lg:hidden">
+          <TraderSidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
+        </div>
+        <main className="min-w-0 flex-1 px-[10px] pb-[10px] pt-[10px] lg:pt-[23px]">
+          <h1 className="sr-only">Trading terminal</h1>
+          <AccountBar account={account} accounts={accounts} onSelect={setAccountId} onMenu={() => setMenuOpen(true)} />
+          <div className="mt-[10px] flex min-h-[320px] flex-col items-center justify-center gap-[10px] bg-gold-accent/[0.09] px-[24px] text-center text-[13px] text-white/60">
+            {feedState === "error" ? (
+              <>
+                <span className="text-trade-short">Cannot reach the trading backend.</span>
+                <span className="max-w-[520px] text-[11px] text-white/40">
+                  {feedError} — check that the backend is running and that NEXT_PUBLIC_API_URL / NEXT_PUBLIC_WS_URL point to it. Retrying every few seconds.
+                </span>
+              </>
+            ) : (
+              <span>Connecting to the trading backend…</span>
+            )}
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-ink">

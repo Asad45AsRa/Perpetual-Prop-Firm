@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Keyboard, Maximize, Menu, Minimize, Minus, Plus, RotateCw, Sigma } from "lucide-react";
 import type { IChartApi, ISeriesApi, SeriesType, UTCTimestamp } from "lightweight-charts";
 import { cn } from "@/lib/utils";
-import { CHART_INTERVALS, TRADE_COLORS, asks, bids, fmtNum, fmtPrice, makeCandles, priceScale, type Candle, type ChartInterval, type Market } from "./data";
+import { CHART_INTERVALS, TRADE_COLORS, fmtNum, fmtPrice, type Candle, type ChartInterval, type Market } from "./data";
 import { INDICATORS, type Point } from "./indicators";
 import { IndicatorsDialog, type IndicatorScope } from "./IndicatorsDialog";
-import { useCandles, useLiveCandle } from "./marketData";
+import { useBookAndTrades, useCandles, useLiveCandle } from "./marketData";
 import { Checkbox, MarketIcon } from "./ui";
 
 const toData = (pts: Point[]) => pts.map((q) => ({ time: q.time as UTCTimestamp, value: q.value, ...(q.color ? { color: q.color } : {}) }));
@@ -17,29 +17,36 @@ type ChartLib = typeof import("lightweight-charts");
 const VIEWS = ["Price Chart", "Depth"] as const;
 type View = (typeof VIEWS)[number];
 
-/** Cumulative order-book depth: bids (green) left of the mid price, asks (red) right. */
-function DepthChart({ k }: { k: number }) {
-  const bidPts = [...bids].reverse(); // lowest → highest price
-  const askPts = [...asks].reverse(); // lowest → highest price
+/** Cumulative order-book depth from the backend book: bids (green) left of the mid price, asks (red) right. */
+function DepthChart({ symbol }: { symbol: string }) {
+  const { book } = useBookAndTrades(symbol, "", 20);
+  if (!book || book.bids.length === 0 || book.asks.length === 0) {
+    return <div className="flex h-full items-center justify-center text-[12px] text-white/40">Loading depth from the backend…</div>;
+  }
+  const cum = (rows: { price: number; size: number }[]) => {
+    let total = 0;
+    return rows.map((l) => ({ price: l.price, total: (total += l.size) }));
+  };
+  const bidPts = cum(book.bids).reverse(); // lowest -> highest price
+  const askPts = cum(book.asks); // lowest -> highest price
   const lo = bidPts[0].price;
   const hi = askPts[askPts.length - 1].price;
-  const maxTotal = Math.max(bids[bids.length - 1].total, asks[0].total);
-  const x = (p: number) => ((p - lo) / (hi - lo)) * 100;
+  const maxTotal = Math.max(bidPts[0].total, askPts[askPts.length - 1].total) || 1;
+  const span = hi - lo || 1;
+  const x = (p: number) => ((p - lo) / span) * 100;
   const y = (t: number) => 100 - (t / maxTotal) * 92;
-  const area = (pts: { price: number; total: number }[], baseX: number) =>
-    `M${baseX},100 ` + pts.map((p) => `L${x(p.price)},${y(p.total)}`).join(" ") + ` L${x(pts[pts.length - 1].price)},100 Z`;
-  const bidArea = area([...bidPts].reverse(), x(bidPts[bidPts.length - 1].price));
-  const askArea = area(askPts, x(askPts[0].price));
+  const area = (pts: { price: number; total: number }[]) =>
+    `M${x(pts[0].price)},100 ` + pts.map((p) => `L${x(p.price)},${y(p.total)}`).join(" ") + ` L${x(pts[pts.length - 1].price)},100 Z`;
 
   return (
     <div className="relative h-full w-full px-[12px] pb-[24px] pt-[8px]">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full" aria-label="Order book depth">
-        <path d={bidArea} fill={TRADE_COLORS.long} fillOpacity={0.18} stroke={TRADE_COLORS.long} strokeWidth={0.4} vectorEffect="non-scaling-stroke" />
-        <path d={askArea} fill={TRADE_COLORS.short} fillOpacity={0.18} stroke={TRADE_COLORS.short} strokeWidth={0.4} vectorEffect="non-scaling-stroke" />
+        <path d={area(bidPts)} fill={TRADE_COLORS.long} fillOpacity={0.18} stroke={TRADE_COLORS.long} strokeWidth={0.4} vectorEffect="non-scaling-stroke" />
+        <path d={area(askPts)} fill={TRADE_COLORS.short} fillOpacity={0.18} stroke={TRADE_COLORS.short} strokeWidth={0.4} vectorEffect="non-scaling-stroke" />
       </svg>
       <div className="absolute inset-x-[12px] bottom-[4px] flex justify-between text-[10px] text-white/40">
-        <span>{fmtPrice(lo * k)}</span>
-        <span>{fmtPrice(hi * k)}</span>
+        <span>{fmtPrice(lo)}</span>
+        <span>{fmtPrice(hi)}</span>
       </div>
     </div>
   );
@@ -51,15 +58,10 @@ export function PriceChart({ market }: { market: Market }) {
   const [view, setView] = useState<View>("Price Chart");
   const [showVolume, setShowVolume] = useState(true);
   const [showPositions, setShowPositions] = useState(true);
-  const k = priceScale(market);
-  const demo = useMemo(
-    () => makeCandles(interval).map((c) => ({ ...c, open: c.open * k, high: c.high * k, low: c.low * k, close: c.close * k })),
-    [interval, k],
-  );
-  // Real Hyperliquid candles from our backend; sample candles when it has no such market or is unreachable.
+  // Candles come ONLY from our backend (Hyperliquid history) + the WebSocket "candles" channel. No sample data.
   const history = useCandles(market.symbol, interval);
-  const isLive = !!history.data?.length;
-  const candles = isLive ? history.data! : demo;
+  const candles = useMemo(() => history.data ?? [], [history.data]);
+  const hasData = candles.length > 0;
   const [hover, setHover] = useState<Candle | null>(null);
   // Forming candle from the WebSocket, tagged with its stream so a stale one never shows after switching.
   const streamKey = `${market.symbol}|${interval}`;
@@ -86,7 +88,7 @@ export function PriceChart({ market }: { market: Market }) {
   const libRef = useRef<ChartLib | null>(null);
 
   useEffect(() => {
-    if (view !== "Price Chart") return;
+    if (view !== "Price Chart" || !hasData) return;
     let cancelled = false;
     let dispose = () => {};
 
@@ -160,7 +162,7 @@ export function PriceChart({ market }: { market: Market }) {
       cancelled = true;
       dispose();
     };
-  }, [candles, interval, view]);
+  }, [candles, interval, view, hasData]);
 
   useEffect(() => {
     volumeRef.current?.applyOptions({ visible: showVolume });
@@ -226,7 +228,7 @@ export function PriceChart({ market }: { market: Market }) {
     setScope(next);
   };
 
-  useLiveCandle(market.symbol, interval, isLive && view === "Price Chart", (c) => {
+  useLiveCandle(market.symbol, interval, hasData && view === "Price Chart", (c) => {
     // The chart only accepts the newest bar (same time = update, later time = new bar).
     if (c.time < lastTime.current) return;
     lastTime.current = c.time;
@@ -271,7 +273,8 @@ export function PriceChart({ market }: { market: Market }) {
   }, []);
 
   const last = candles[candles.length - 1];
-  const o = hover ?? (liveLast?.key === streamKey ? liveLast.c : last);
+  const o: Candle | undefined = hover ?? (liveLast?.key === streamKey ? liveLast.c : last);
+  const px = (n: number | undefined) => (n === undefined ? "—" : `$${fmtPrice(n)}`);
 
   return (
     // Full screen: the see-through panel tint would sit on the black browser backdrop, so use a solid colour.
@@ -329,26 +332,28 @@ export function PriceChart({ market }: { market: Market }) {
         <MarketIcon symbol={market.symbol} icon={market.icon} size={16} />
         <span className="text-white">{market.symbol}</span> {interval.toUpperCase()} USD <span className="text-white/20">|</span> Trade-price candles
         <span>
-          O <span className="text-white">${fmtPrice(o.open)}</span>
+          O <span className="text-white">{px(o?.open)}</span>
         </span>
         <span>
-          H <span className="text-trade-long">${fmtPrice(o.high)}</span>
+          H <span className="text-trade-long">{px(o?.high)}</span>
         </span>
         <span>
-          L <span className="text-trade-short">${fmtPrice(o.low)}</span>
+          L <span className="text-trade-short">{px(o?.low)}</span>
         </span>
         <span>
-          C <span className="text-white">${fmtPrice(o.close)}</span>
+          C <span className="text-white">{px(o?.close)}</span>
         </span>
         <span className="ml-auto flex items-center gap-[5px] text-[10px]">
-          {history.isLoading ? (
+          {history.isPending ? (
             "Loading…"
-          ) : isLive ? (
+          ) : history.isError ? (
+            <>
+              <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-trade-short" /> Backend unavailable
+            </>
+          ) : (
             <>
               <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-trade-long" /> Live
             </>
-          ) : (
-            <span title="This market is not on the trading backend yet, or it could not be reached">Demo data</span>
           )}
         </span>
       </p>
@@ -374,7 +379,32 @@ export function PriceChart({ market }: { market: Market }) {
         symbol={market.symbol}
       />
 
-      <div className="relative min-h-0 flex-1">{view === "Price Chart" ? <div ref={box} className="absolute inset-0" /> : <DepthChart k={k} />}</div>
+      <div className="relative min-h-0 flex-1">
+        {view === "Price Chart" ? (
+          <>
+            <div ref={box} className="absolute inset-0" />
+            {!hasData && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-[10px] px-[24px] text-center text-[12px] text-white/50">
+                {history.isPending ? (
+                  <span>Loading {market.symbol} candles from the backend…</span>
+                ) : history.isError ? (
+                  <>
+                    <span className="text-trade-short">Could not load {market.symbol} candles from the backend.</span>
+                    <span className="max-w-[420px] text-[11px] text-white/40">{(history.error as Error)?.message}</span>
+                    <button type="button" onClick={() => history.refetch()} className="bg-gold-accent/10 px-[12px] py-[6px] text-white hover:bg-gold-accent/20">
+                      {history.isFetching ? "Retrying…" : "Retry"}
+                    </button>
+                  </>
+                ) : (
+                  <span>The backend returned no candles for {market.symbol} on {interval.toUpperCase()}.</span>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <DepthChart symbol={market.symbol} />
+        )}
+      </div>
 
       {/* Footer */}
       <div className="flex h-[50px] shrink-0 items-center gap-[16px] border-t border-white/[0.06] px-[16px]">

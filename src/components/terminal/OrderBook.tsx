@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { BOOK_GROUPS, asks as demoAsks, bids as demoBids, fmtNum, fmtPrice, midPrice, priceScale, recentTrades, spreadPct, type Market } from "./data";
+import { fmtNum, fmtPrice, type Market } from "./data";
 import { useBookAndTrades, type LiveLevel } from "./marketData";
 import { PanelTabs, Segmented } from "./ui";
 
@@ -18,9 +18,6 @@ function withTotals(levels: LiveLevel[]): Row[] {
   let total = 0;
   return levels.slice(0, DEPTH).map((l) => ({ ...l, total: (total += l.size) }));
 }
-
-/** Sample books only: round a price to the selected step ("Exact" keeps it). The live book is grouped by the backend. */
-const roundTo = (price: number, group: string) => (group === "Exact" ? price : Math.round(price / Number(group)) * Number(group));
 
 function BookRow({ row, side, max, unit }: { row: Row; side: "ask" | "bid"; max: number; unit: Unit }) {
   const size = unit === "base" ? fmtNum(row.size, 3) : fmtNum(row.size * row.price, 0);
@@ -44,36 +41,33 @@ const timeOf = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12
 
 /**
  * Figma order book: grouping + unit toggles, 7 asks, spread, 7 bids, buy / sell pressure bar; Trades tab lists recent fills.
- * Live from the backend for its markets (REST snapshot + WS "book" / "trades"); sample data for the rest.
+ * Everything comes from the backend (REST snapshot + WS "book" / "trades"). No sample data: while the backend has
+ * nothing yet the panel says "Loading", it never draws made-up levels.
  */
 export function OrderBook({ market }: { market: Market }) {
   const units = [market.symbol, "USD"];
-  const groups = market.bookGroups?.length ? ["Exact", ...market.bookGroups] : [...BOOK_GROUPS];
+  // Grouping steps are defined by the backend per market (they arrive with the markets list).
+  const groups = ["Exact", ...(market.bookGroups ?? [])];
   const [tab, setTab] = useState<(typeof TABS)[number]>("Order Book");
   const [group, setGroup] = useState("Exact");
   const [unit, setUnit] = useState<Unit>("base");
   const { book, trades } = useBookAndTrades(market.symbol, group === "Exact" ? "" : group, DEPTH);
 
   const live = !!book && book.bids.length > 0 && book.asks.length > 0;
-  const k = priceScale(market);
   // Asks are shown highest first (best ask sits right above the spread); bids best first.
-  const askRows = live
-    ? withTotals(book.asks).reverse()
-    : demoAsks.map((l) => ({ ...l, price: roundTo(l.price * k, group) }));
-  const bidRows = live ? withTotals(book.bids) : demoBids.map((l) => ({ ...l, price: roundTo(l.price * k, group) }));
+  const askRows = live ? withTotals(book.asks).reverse() : [];
+  const bidRows = live ? withTotals(book.bids) : [];
 
   const bestAsk = askRows[askRows.length - 1]?.price ?? 0;
   const bestBid = bidRows[0]?.price ?? 0;
-  const mid = live ? (bestAsk + bestBid) / 2 : midPrice * k;
-  const spread = live && mid ? ((bestAsk - bestBid) / mid) * 100 : spreadPct;
+  const mid = live ? (bestAsk + bestBid) / 2 : 0;
+  const spread = live && mid ? ((bestAsk - bestBid) / mid) * 100 : 0;
   const askTotal = askRows[0]?.total ?? 0;
   const bidTotal = bidRows[bidRows.length - 1]?.total ?? 0;
   const max = Math.max(askTotal, bidTotal);
   const buyPct = askTotal + bidTotal ? Math.round((bidTotal / (askTotal + bidTotal)) * 100) : 50;
 
-  const tradeRows = trades.length
-    ? trades.map((t) => ({ key: t.tid, price: t.price, size: t.size, time: timeOf(t.time), side: t.side }))
-    : recentTrades.map((t, i) => ({ key: String(i), price: t.price * k, size: t.size, time: t.time, side: t.side }));
+  const tradeRows = trades.map((t) => ({ key: t.tid, price: t.price, size: t.size, time: timeOf(t.time), side: t.side }));
 
   return (
     <section aria-label="Order book" className="flex flex-col bg-gold-accent/[0.09]">
@@ -92,6 +86,8 @@ export function OrderBook({ market }: { market: Market }) {
             <span className="text-right">Total ({unit === "base" ? market.symbol : "USD"})</span>
           </div>
 
+          {!live && <p className="px-[16px] py-[60px] text-center text-[12px] text-white/40">Loading order book from the backend…</p>}
+
           <ul aria-label="Asks" className="mt-[11px] flex flex-col gap-[2.6px]">
             {askRows.map((r) => (
               <BookRow key={`a${r.price}`} row={r} side="ask" max={max} unit={unit} />
@@ -99,8 +95,8 @@ export function OrderBook({ market }: { market: Market }) {
           </ul>
 
           <div className="flex items-center justify-between px-[16px] py-[12px]">
-            <span className="text-[16px] leading-none text-white">{fmtPrice(mid)}</span>
-            <span className="text-[10px] leading-none text-white/50">Spread {spread.toFixed(3)}%</span>
+            <span className="text-[16px] leading-none text-white">{live ? fmtPrice(mid) : "—"}</span>
+            <span className="text-[10px] leading-none text-white/50">Spread {live ? `${spread.toFixed(3)}%` : "—"}</span>
           </div>
 
           <ul aria-label="Bids" className="flex flex-col gap-[2.6px]">
@@ -125,6 +121,7 @@ export function OrderBook({ market }: { market: Market }) {
             <span>Size ({market.symbol})</span>
             <span className="text-right">Time</span>
           </div>
+          {tradeRows.length === 0 && <p className="px-[16px] py-[40px] text-center text-[12px] text-white/40">Waiting for trades from the backend…</p>}
           <ul aria-label="Recent trades" className="mt-[12px] flex flex-col gap-[7px] pb-[16px]">
             {tradeRows.slice(0, 23).map((t) => (
               <li key={t.key} className={cn(GRID, "px-[16px] text-[12px] leading-none")}>

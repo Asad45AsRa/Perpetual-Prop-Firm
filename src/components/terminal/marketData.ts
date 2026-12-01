@@ -56,17 +56,38 @@ type CandleRow = { t: number; T: number; o: string; h: string; l: string; c: str
 /** Backend row (ms, string prices) -> chart candle (seconds, numbers). */
 export const toCandle = (r: CandleRow): Candle => ({ time: Math.floor(r.t / 1000), open: +r.o, high: +r.h, low: +r.l, close: +r.c, volume: +r.v });
 
-/** Historical candles; `undefined` data while loading, error when the backend lacks the market or is down. */
+/** How many historical candles the chart asks the backend for. */
+export const CANDLE_LIMIT = 500;
+
+/**
+ * Historical candles from the backend. The chart library needs strictly increasing times and real numbers,
+ * so rows are sorted, de-duplicated and checked here. There is NO sample data: if the backend cannot
+ * deliver, `error` is set and the chart says so.
+ */
 export function useCandles(symbol: string, interval: ChartInterval) {
   return useQuery({
     queryKey: ["terminal", "candles", symbol, interval],
     queryFn: async () => {
-      const res = await api<{ candles: CandleRow[] }>(`/terminal/markets/${encodeURIComponent(symbol)}/candles?interval=${API_INTERVAL[interval]}&limit=500`);
-      return res.candles.map(toCandle);
+      const res = await api<{ candles: CandleRow[] }>(
+        `/terminal/markets/${encodeURIComponent(symbol)}/candles?interval=${API_INTERVAL[interval]}&limit=${CANDLE_LIMIT}`,
+      );
+      const byTime = new Map<number, Candle>();
+      for (const r of res.candles ?? []) {
+        const c = toCandle(r);
+        if ([c.time, c.open, c.high, c.low, c.close].every(Number.isFinite)) byTime.set(c.time, { ...c, volume: Number.isFinite(c.volume) ? c.volume : 0 });
+      }
+      return [...byTime.values()].sort((a, b) => a.time - b.time);
     },
-    staleTime: 60_000,
-    // 404 = market not on the backend: fall back to demo candles straight away.
-    retry: (count, err) => (err as { status?: number }).status !== 404 && count < 1,
+    staleTime: 30_000,
+    // A refetch would rebuild the chart (and reset the user's zoom); live updates come from the WebSocket.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: true,
+    // Network drops, 429 and 5xx (e.g. Hyperliquid hiccup) are retried; 4xx (unknown symbol, bad interval) are not.
+    retry: (count, err) => {
+      const status = (err as { status?: number }).status;
+      return (status === undefined || status === 429 || status >= 500) && count < 3;
+    },
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 5000),
   });
 }
 
@@ -137,27 +158,60 @@ function toTick(m: any, prev?: LiveTick): LiveTick {
   };
 }
 
-/** Live prices of every backend market: REST list first, then WS "price" frames (sent for every symbol by default). */
-export function useMarketPrices() {
+export type FeedStatus = "loading" | "ready" | "error";
+
+/**
+ * Live prices of every backend market: REST list first (limits, fees, book groups), then WS "price" frames.
+ * `status` is "error" when nothing at all arrived from the backend; the REST list is retried every 4 s until it loads.
+ */
+export function useMarketFeed() {
   const [ticks, setTicks] = useState<Record<string, LiveTick>>({});
+  const [restError, setRestError] = useState<string | null>(null);
+  const [restDone, setRestDone] = useState(false);
+  const [wsSeen, setWsSeen] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    api<{ markets: any[] }>("/terminal/markets")
-      .then((r) => alive && setTicks((prev) => ({ ...prev, ...Object.fromEntries(r.markets.map((m) => [m.symbol, toTick(m, prev[m.symbol])])) })))
-      .catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      api<{ markets: any[] }>("/terminal/markets")
+        .then((r) => {
+          if (!alive) return;
+          setTicks((prev) => ({ ...prev, ...Object.fromEntries(r.markets.map((m) => [m.symbol, toTick(m, prev[m.symbol])])) }));
+          setRestError(null);
+          setRestDone(true);
+        })
+        .catch((e: unknown) => {
+          if (!alive) return;
+          const status = (e as { status?: number }).status;
+          setRestError(status ? `HTTP ${status}: ${(e as Error).message}` : (e as Error).message || "Network error");
+          timer = setTimeout(load, 4000);
+        });
+    };
+    load();
+
     const stop = marketSocket([], (m) => {
-      if (alive && m.type === "price") setTicks((prev) => ({ ...prev, [m.symbol]: toTick(m, prev[m.symbol]) }));
+      if (alive && m.type === "price") {
+        setWsSeen(true);
+        setTicks((prev) => ({ ...prev, [m.symbol]: toTick(m, prev[m.symbol]) }));
+      }
     });
     return () => {
       alive = false;
+      clearTimeout(timer);
       stop();
     };
   }, []);
 
-  return ticks;
+  const hasTicks = Object.keys(ticks).length > 0;
+  const status: FeedStatus = hasTicks && (restDone || wsSeen) ? "ready" : restError ? "error" : "loading";
+  return { ticks, status, error: restError };
 }
+
+/** Same as useMarketFeed, only the ticks. */
+export const useMarketPrices = () => useMarketFeed().ticks;
 
 /** A market with its live numbers applied (sample values stay when the backend has none for it). */
 export function withLive(m: Market, t?: LiveTick): Market {
