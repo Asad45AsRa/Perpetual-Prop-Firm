@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { ApiError } from "@/lib/api";
+import { resendEmail, saveProfile, startEmail, usernameAvailable, verifyEmail } from "./authApi";
 import { AUTH_REDIRECT_ROUTE } from "./constants";
-import type { AvatarValues, WelcomeValues } from "./schemas";
+import type { AvatarValues, CodeValues, UsernameValues, WelcomeValues } from "./schemas";
 import { Stepper } from "./Stepper";
 import { PromoPanel } from "./PromoPanel";
 import { WelcomeStep } from "./steps/WelcomeStep";
@@ -56,19 +58,68 @@ export function AuthFlow() {
     setStep((s) => Math.min(s + 1, TOTAL_STEPS - 1));
   }, []);
 
-  // TODO(backend): wire these stubs to the auth API.
-  const onGoogle = () => console.info("[auth] Google sign-in not implemented yet");
-  const onResend = () => console.info("[auth] resend code to", draft.email);
-  const onCode = useCallback(() => next(), [next]);
+  // Real backend sign-in (/auth/...). Refs keep the callbacks stable: the code step re-submits when its onSubmit changes.
+  const [error, setError] = useState<string | null>(null);
+  const emailRef = useRef("");
+  const usernameRef = useRef("");
+  const busyRef = useRef(false);
 
-  // Final step: same flow as affiliate join (avatar -> redirect), but lands on the trader dashboard.
+  const run = useCallback(async (fn: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
+
+  const onWelcome = useCallback(
+    (v: WelcomeValues) =>
+      run(async () => {
+        emailRef.current = v.email.trim().toLowerCase();
+        await startEmail(emailRef.current, v.referral || undefined);
+        next(v);
+      }),
+    [run, next],
+  );
+
+  const onGoogle = () => setError("Google sign-in is not set up yet. Use your email.");
+
+  const onResend = useCallback(() => void run(() => resendEmail(emailRef.current).then(() => undefined)), [run]);
+
+  // Code step: an existing trader with a finished profile goes straight to the dashboard.
+  const onCode = useCallback(
+    ({ code }: CodeValues) =>
+      run(async () => {
+        const res = await verifyEmail(emailRef.current, code);
+        if (res.needsProfile) next();
+        else router.push(AUTH_REDIRECT_ROUTE);
+      }),
+    [run, next, router],
+  );
+
+  const onUsername = useCallback(
+    ({ username }: UsernameValues) =>
+      run(async () => {
+        const r = await usernameAvailable(username);
+        if (!r.available) throw new Error("That username is taken. Pick another one.");
+        usernameRef.current = username;
+        next({ username });
+      }),
+    [run, next],
+  );
+
   const onAvatar = useCallback(
-    ({ avatar }: AvatarValues) => {
-      // TODO(backend): submit { ...draft, avatar } to the auth API before redirecting.
-      setDraft((d) => ({ ...d, avatar }));
-      router.push(AUTH_REDIRECT_ROUTE);
-    },
-    [router],
+    ({ avatar }: AvatarValues) =>
+      run(async () => {
+        await saveProfile(usernameRef.current, avatar);
+        router.push(AUTH_REDIRECT_ROUTE);
+      }),
+    [run, router],
   );
 
   return (
@@ -102,18 +153,24 @@ export function AuthFlow() {
                 className="[&>section]:min-h-[425px] lg:[&>section]:h-[425px]"
               >
                 {step === 0 && (
-                  <WelcomeStep defaultValues={draft} onSubmit={(v) => next(v)} onGoogle={onGoogle} />
+                  <WelcomeStep defaultValues={draft} onSubmit={onWelcome} onGoogle={onGoogle} />
                 )}
                 {step === 1 && (
-                  <EmailCodeStep onSubmit={onCode} onResend={onResend} onBack={() => setStep(0)} />
+                  <EmailCodeStep onSubmit={onCode} onResend={onResend} onBack={() => { setError(null); setStep(0); }} />
                 )}
                 {step === 2 && (
-                  <UsernameStep defaultValue={draft.username} onSubmit={(v) => next(v)} />
+                  <UsernameStep defaultValue={draft.username} onSubmit={onUsername} />
                 )}
                 {step === 3 && <AvatarStep onSubmit={onAvatar} />}
               </motion.div>
             </AnimatePresence>
           </div>
+
+          {error && (
+            <p role="alert" className="mt-[12px] text-center text-[12px] text-[#E5484D]">
+              {error}
+            </p>
+          )}
 
           <Disclaimer className="mt-[25px] lg:col-start-1 lg:row-start-3" />
         </div>
