@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { cancelAllOrders, closePosition, errorText, isLive, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
+import { cancelAllOrders, cancelOrder, closeAllPositions, closePosition, errorText, isLive, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
 import {
   MARKETS,
   POSITION_TABS,
@@ -49,9 +49,9 @@ const utc = (iso: string) => iso.slice(0, 16).replace("T", " ");
 const ORDER_TYPE: Record<ApiOrder["type"], string> = { MARKET: "Market", LIMIT: "Limit", STOP_MARKET: "Stop market", TAKE_PROFIT: "Take profit", STOP_LOSS: "Stop loss" };
 const sideOf = (s: "BUY" | "SELL"): Side => (s === "BUY" ? "Buy" : "Sell");
 
-type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void };
+type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; canceling: string | null; onCancel: (orderId: string) => void };
 
-function liveTable(tab: PositionTab, { data, symbol, closing, onClose }: Live): { columns: Column[]; rows: ReactNode[][] } {
+function liveTable(tab: PositionTab, { data, symbol, closing, onClose, canceling, onCancel }: Live): { columns: Column[]; rows: ReactNode[][] } {
   const keep = <T extends { symbol: string }>(rows: T[]) => (symbol ? rows.filter((r) => r.symbol === symbol) : rows);
   const typeOfOrder = new Map(data.history.map((o) => [o.id, ORDER_TYPE[o.type]]));
   switch (tab) {
@@ -82,7 +82,7 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose }: Live): 
       };
     case "Open orders":
       return {
-        columns: ["Market", "Side", "Size", "Time (UTC)", "Type", "Price", "Trigger", "TP / SL", "Reduce only", "Status"].map((label) => ({ label })),
+        columns: ["Market", "Side", "Size", "Time (UTC)", "Type", "Price", "Trigger", "TP / SL", "Reduce only", "Status", "Actions"].map((label) => ({ label })),
         rows: keep(data.orders).map((o) => [
           <MarketCell key="m" symbol={o.symbol} />,
           <SideCell key="s" side={sideOf(o.side)} />,
@@ -94,6 +94,9 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose }: Live): 
           "—",
           o.reduceOnly ? "Yes" : "No",
           o.status === "PARTIALLY_FILLED" ? "Partial" : "Open",
+          <button key="c" type="button" disabled={canceling === o.id} onClick={() => onCancel(o.id)} className="text-[12px] text-trade-short disabled:opacity-50">
+            {canceling === o.id ? "Cancelling…" : "Cancel"}
+          </button>,
         ]),
       };
     case "Trade history":
@@ -238,6 +241,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   const [currentOnly, setCurrentOnly] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [closing, setClosing] = useState<string | null>(null);
+  const [canceling, setCanceling] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const liveAccount = account && isLive(account) ? account : null;
   const onClose = async (sym: string) => {
@@ -253,6 +257,31 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       setClosing(null);
     }
   };
+  const onCancelOne = async (orderId: string) => {
+    if (!liveAccount) return;
+    setCanceling(orderId);
+    setNotice(null);
+    try {
+      await cancelOrder(liveAccount.id, orderId);
+      data?.refresh();
+    } catch (e) {
+      setNotice(errorText(e));
+    } finally {
+      setCanceling(null);
+    }
+  };
+  const onCloseAll = async () => {
+    if (!liveAccount) return;
+    setNotice(null);
+    try {
+      const res = await closeAllPositions(liveAccount.id);
+      const failed = res.results.filter((r) => r.error);
+      if (failed.length) setNotice(`Not closed: ${failed.map((f) => `${f.symbol} (${f.error?.message})`).join("; ")}`);
+      data?.refresh();
+    } catch (e) {
+      setNotice(errorText(e));
+    }
+  };
   const onCancelAll = async () => {
     if (!liveAccount) return;
     setNotice(null);
@@ -263,7 +292,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       setNotice(errorText(e));
     }
   };
-  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly && tab !== "Active position" ? (current?.symbol ?? null) : null, closing, onClose: (sym) => void onClose(sym) }) : tableFor(tab);
+  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly && tab !== "Active position" ? (current?.symbol ?? null) : null, closing, onClose: (sym) => void onClose(sym), canceling, onCancel: (id) => void onCancelOne(id) }) : tableFor(tab);
   const hasOpenOrders = data ? data.orders.length > 0 : openOrders.length > 0;
   const [emptyTitle, emptyText] = EMPTY[tab];
   const grid = { gridTemplateColumns: `repeat(${columns.length}, minmax(max-content, 1fr))` };
@@ -291,6 +320,11 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
         <div className="hidden shrink-0 items-center gap-[16px] pr-[13px] md:flex">
           <Checkbox checked={currentOnly} onChange={setCurrentOnly} label="Current market only" size="text-[10px]" />
           <span className="whitespace-nowrap text-[10px] text-white/50">{tab === "Active position" ? "All markets · selected account" : `${current?.symbol ?? "BTC"} / USD`}</span>
+          {tab === "Active position" && data && data.positions.length > 0 && (
+            <button type="button" onClick={() => void onCloseAll()} className="text-[10px] text-trade-short">
+              Close all
+            </button>
+          )}
           {tab === "Open orders" && hasOpenOrders && (
             <button type="button" onClick={() => void onCancelAll()} className="text-[10px] text-trade-short">
               Cancel all

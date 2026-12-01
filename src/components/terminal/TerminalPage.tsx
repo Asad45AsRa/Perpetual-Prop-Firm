@@ -64,7 +64,7 @@ export function TerminalPage() {
         {/* auto + 1fr rows: the tall order form (spans both rows) grows the table row, not the chart row. */}
         <div className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? "xl:grid-cols-[minmax(0,1fr)_275px_296px]" : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
           <div className="flex min-w-0 flex-col gap-[10px] xl:col-start-1 xl:row-start-1">
-            <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} />
+            <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} feedStatus={ticks[market.symbol]?.feedStatus} />
             <PriceChart market={market} />
           </div>
 

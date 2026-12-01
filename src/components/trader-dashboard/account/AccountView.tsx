@@ -4,20 +4,28 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { subAccounts } from "../data";
 import { AccountHeader } from "./AccountHeader";
+import { AccountNotices } from "./AccountNotices";
+import { closedTrades, useAccountDashboard } from "./accountApi";
 import { ACCOUNT_TABS, type AccountTab } from "./data";
 import { EquityTab } from "./EquityTab";
 import { StatsTab } from "./StatsTab";
 import { TradeLogTab } from "./TradeLogTab";
 
-/** Account Dashboard body: account header + switcher, the 3 Figma tabs, and the active tab's content. */
+/**
+ * Account Dashboard body: account header + switcher, the 3 Figma tabs, and the active tab's content.
+ * Signed in with an account: real numbers from the risk / trading engine. Otherwise the demo numbers stay.
+ */
 export function AccountView() {
-  const [accountId, setAccountId] = useState("PE-1");
+  const [demoId, setDemoId] = useState("PE-1");
   const [tab, setTab] = useState<AccountTab>("Equity & Live Positions");
-  const account = subAccounts.find((a) => a.id === accountId) ?? subAccounts[0];
+  const dash = useAccountDashboard();
+  const live = dash.mode === "live" ? dash.data : null;
+  const account = live ? (dash.accounts.find((a) => a.id === dash.selectedId) ?? dash.accounts[0]) : (subAccounts.find((a) => a.id === demoId) ?? subAccounts[0]);
 
   return (
     <div className="mt-[37px] flex flex-col gap-[16px]">
-      <AccountHeader account={account} onChange={setAccountId} />
+      <AccountHeader account={account} accounts={live ? dash.accounts : undefined} onChange={live ? dash.select : setDemoId} />
+      {live && <AccountNotices accountId={live.meta.id} risk={live.risk} />}
 
       <div role="tablist" aria-label="Account views" className="grid gap-[14px] border-[0.7px] border-white/[0.13] bg-white/[0.03] p-[17px] sm:grid-cols-3">
         {ACCOUNT_TABS.map((t) => (
@@ -40,9 +48,9 @@ export function AccountView() {
       </div>
 
       <div id="acct-panel" role="tabpanel" aria-labelledby={`acct-tab-${tab}`}>
-        {tab === "Equity & Live Positions" && <EquityTab accountName={account.name} />}
-        {tab === "Stats & Discipline" && <StatsTab />}
-        {tab === "Trade Log" && <TradeLogTab />}
+        {tab === "Equity & Live Positions" && <EquityTab accountName={account.name} live={live} />}
+        {tab === "Stats & Discipline" && <StatsTab live={live} />}
+        {tab === "Trade Log" && <TradeLogTab trades={live ? closedTrades(live.fills) : undefined} />}
       </div>
     </div>
   );

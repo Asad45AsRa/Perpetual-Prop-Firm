@@ -21,13 +21,13 @@ const STATUS_CHIP: Record<SubAccount["status"], string> = {
 };
 
 /** Account switcher: "Account #PE-1 ▾" button with an Active/Inactive tabbed list (Figma frame 2131332266). */
-function AccountSwitcher({ account, onChange }: { account: SubAccount; onChange: (id: string) => void }) {
+function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount; accounts: SubAccount[]; onChange: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"Active" | "Inactive">(account.active ? "Active" : "Inactive");
   const rootRef = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const active = subAccounts.filter((a) => a.active);
-  const inactive = subAccounts.filter((a) => !a.active);
+  const active = accounts.filter((a) => a.active);
+  const inactive = accounts.filter((a) => !a.active);
   const shown = tab === "Active" ? active : inactive;
 
   useEffect(() => {
@@ -100,7 +100,8 @@ function AccountSwitcher({ account, onChange }: { account: SubAccount; onChange:
 }
 
 /** Figma "Account #PE-1" card: name, plan, stage chip, status + switcher + Trade, 3-step phase track. */
-export function AccountHeader({ account, onChange }: { account: SubAccount; onChange: (id: string) => void }) {
+/** `accounts` = the trader's real accounts; without it the demo accounts are listed. */
+export function AccountHeader({ account, accounts = subAccounts, onChange }: { account: SubAccount; accounts?: SubAccount[]; onChange: (id: string) => void }) {
   // Phase reached: challenge → funded → payout request.
   const reached = account.stage === "Funded Stage" ? 1 : 0;
 
@@ -117,7 +118,7 @@ export function AccountHeader({ account, onChange }: { account: SubAccount; onCh
         </div>
         <div className="flex flex-wrap items-center gap-[10px] sm:pt-[9px]">
           <span className={cn("inline-flex h-[34px] items-center border-l-[1.5px] px-[11px] text-[12px] leading-none", STATUS_CHIP[account.status])}>{account.status}</span>
-          <AccountSwitcher account={account} onChange={onChange} />
+          <AccountSwitcher account={account} accounts={accounts} onChange={onChange} />
           <Link
             href="/terminal"
             className="inline-flex h-[34px] items-center gap-[8px] bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[12px] text-[14px] text-ink transition-opacity hover:opacity-90"

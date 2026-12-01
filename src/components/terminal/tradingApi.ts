@@ -15,7 +15,13 @@ import type { TerminalAccount } from "./data";
  *   orders       POST /trading/accounts/:id/orders        (Idempotency-Key on every call)
  *   cancel all   DELETE /trading/accounts/:id/orders
  *   close        POST /trading/accounts/:id/positions/:symbol/close
- *   funding      GET  /trading/accounts/:id/funding       (small backend addition, see the backend files)
+ *   funding      GET  /trading/accounts/:id/funding
+ *   preview      POST /trading/accounts/:id/orders/preview (server fee, margin, max size, binding rule)
+ *   cancel one   DELETE /trading/accounts/:id/orders/:orderId
+ *   close all    POST /trading/accounts/:id/positions/close-all
+ *   performance  GET  /trading/accounts/:id/performance   (win rate, profit factor, streaks, daily net)
+ *   risk events  GET  /trading/accounts/:id/risk-events, breach review GET / POST /trading/accounts/:id/breach-review
+ * NEXT_PUBLIC_API_URL must include the API prefix, for example http://localhost:4000/api/v1
  * Decimals travel as strings; they are parsed to numbers only for display.
  */
 
@@ -46,7 +52,16 @@ export type ApiOverview = {
   unrealizedPnl: string;
   equity: string;
   availableMargin: string;
+  marginUsed?: string;
+  reservedMargin?: string;
+  freeMargin?: string;
+  maintenanceMargin?: string;
   grossExposure: string;
+  grossExposureLimit?: string;
+  grossExposureMultiple?: number;
+  /** Gross exposure is above the cap: new exposure is blocked, reducing is allowed. */
+  overCap?: boolean;
+  positionMode?: "ONE_WAY" | "HEDGE";
   positions: ApiPosition[];
 };
 
@@ -64,6 +79,9 @@ export type ApiOrder = {
   reduceOnly: boolean;
   closePosition: boolean;
   rejectReason?: string | null;
+  leverage?: number;
+  postOnly?: boolean;
+  expiresAt?: string | null;
   createdAt: string;
 };
 
@@ -84,11 +102,37 @@ export type ApiFunding = { id: string; symbol: string; side: "LONG" | "SHORT"; s
 
 export type ApiRisk = {
   status: AccountStatus;
-  usage: { dailyUsedPct: string; staticUsedPct: string };
-  dailyLoss: { allowance: string; lossToday: string };
-  staticDrawdown: { limit: string; loss: string };
-  profitTarget: { progressPct: string; profit: string; targetProfit: string };
-  performance: { netRealizedPnl: string };
+  statusReason?: string | null;
+  /** False while a mark of an open position is stale: the account is not evaluated then (no breach, no pass). */
+  feedHealthy?: boolean;
+  startingBalance?: string;
+  balance?: string;
+  equity?: string;
+  unrealizedPnl?: string;
+  ruleVersion?: string | number;
+  breach?: { eventId: string; type: string; at: string; reviewDeadline: string; review: { id: string; status: string; requestedAt: string } | null } | null;
+  usage: { level?: "SAFE" | "CAUTION" | "WARNING" | "CRITICAL" | "BREACHED"; usedPct?: string; dailyUsedPct: string; staticUsedPct: string; bindingRule?: string };
+  dailyLoss: { ratePct?: string; dayStartBalance?: string; allowance: string; floor?: string; room?: string; lossToday: string; lastResetAt?: string | null };
+  staticDrawdown: { ratePct?: string; limit: string; floor?: string; room?: string; loss: string };
+  effectiveFloor?: string;
+  bindingRule?: string;
+  riskRoom?: string;
+  profitTarget: {
+    enabled?: boolean;
+    ratePct?: string;
+    progressPct: string;
+    profit: string;
+    targetProfit: string;
+    targetBalance?: string;
+    estimatedExitFees?: string;
+    netProjected?: string;
+    remaining?: string;
+    minTradingDays?: number;
+    tradingDays?: number;
+  };
+  exposure?: { gross: string; limit: string; multiple: number; overCap: boolean };
+  margin?: { used: string; reserved: string; free: string; available: string; maintenance: string };
+  performance: { fills?: number; realizedPnl?: string; fees?: string; netRealizedPnl: string; winningCloses?: number; losingCloses?: number; winRatePct?: string | null; tradingDays?: number };
 };
 
 /** The REST list returns `market: { symbol }`, the socket returns `symbol`; both end up as `symbol`. */
@@ -104,6 +148,13 @@ export type LiveAccount = TerminalAccount & {
   unrealizedPnl: number;
   grossExposure: number;
   positions: ApiPosition[];
+  overCap: boolean;
+  grossExposureMultiple: number;
+  /** False while a mark of an open position is stale (the account is not evaluated then). */
+  feedHealthy: boolean;
+  breachType: string | null;
+  statusReason: string | null;
+  riskLevel: string | null;
 };
 
 export const isLive = (a: TerminalAccount | LiveAccount): a is LiveAccount => (a as LiveAccount).live === true;
@@ -147,6 +198,12 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     unrealizedPnl: n(overview?.unrealizedPnl),
     grossExposure: n(overview?.grossExposure),
     positions: overview?.positions ?? [],
+    overCap: overview?.overCap ?? risk?.exposure?.overCap ?? false,
+    grossExposureMultiple: overview?.grossExposureMultiple ?? risk?.exposure?.multiple ?? 10,
+    feedHealthy: risk?.feedHealthy !== false,
+    breachType: risk?.breach?.type ?? null,
+    statusReason: risk?.statusReason ?? null,
+    riskLevel: risk?.usage.level ?? null,
   };
 }
 
@@ -319,14 +376,49 @@ export const floorToStep = (value: number, step: number) => {
 
 export type OrderPreview = {
   status: "READY" | "BLOCKED";
+  feedStatus?: "LIVE" | "DELAYED" | "PAUSED";
+  markPrice?: string;
+  referencePrice?: string;
+  liquidity?: "MAKER" | "TAKER";
+  size?: string;
   notionalUsd?: string;
+  openNotionalUsd?: string;
+  closeNotionalUsd?: string;
+  leverage?: number;
+  /** min(market maximum, plan maximum): the highest leverage this account may select on this market. */
+  maxLeverage?: number;
   initialMargin?: string;
+  pendingMargin?: string;
+  feeRate?: string;
   estimatedFee?: string;
+  balanceAfterFee?: string;
+  marginCapacity?: string;
+  effectiveFloor?: string;
+  /** Equity above the effective (daily / static) floor, before and after the entry fee. */
+  riskRoom?: string;
+  riskRoomAfterFee?: string;
+  grossExposure?: string;
+  grossExposureLimit?: string;
+  /** Largest valid notional of a NEW entry right now, and the rule that sets it. */
   maxNotionalUsd?: string | null;
+  binding?: { code: string; message: string } | null;
   rejection?: { code: string; message: string } | null;
+  note?: string;
 };
 
-export type PreviewBody = { symbol: string; side: "BUY" | "SELL"; type: "MARKET" | "LIMIT"; size: string; leverage: number; limitPrice?: string; reduceOnly: boolean };
+export type PreviewBody = {
+  symbol: string;
+  side: "BUY" | "SELL";
+  type: "MARKET" | "LIMIT";
+  /** Send ONE of size / notionalUsd / marginUsd (the backend refuses more than one). */
+  size?: string;
+  notionalUsd?: string;
+  marginUsd?: string;
+  leverage: number;
+  limitPrice?: string;
+  reduceOnly: boolean;
+  postOnly?: boolean;
+};
 
 /** Debounced server preview; `null` while there is nothing to preview or the call fails (the form then keeps its local numbers). */
 export function useOrderPreview(accountId: string | null, body: PreviewBody | null) {
@@ -353,16 +445,22 @@ export function useOrderPreview(accountId: string | null, body: PreviewBody | nu
 
 const idem = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
+export type LimitExpiry = "GTC" | "5m" | "1h" | "24h" | "30d";
+export const LIMIT_EXPIRIES: readonly LimitExpiry[] = ["GTC", "5m", "1h", "24h", "30d"];
+
 export type PlaceOrderBody = {
   symbol: string;
   side: "BUY" | "SELL";
-  type: "MARKET" | "LIMIT" | "TAKE_PROFIT" | "STOP_LOSS";
+  type: "MARKET" | "LIMIT" | "STOP_MARKET" | "TAKE_PROFIT" | "STOP_LOSS";
   size?: string;
   closePosition?: boolean;
   limitPrice?: string;
   triggerPrice?: string;
   leverage: number;
   reduceOnly?: boolean;
+  postOnly?: boolean;
+  /** Resting LIMIT orders only: the server cancels the order after this time (GTC = never). */
+  expiry?: LimitExpiry;
 };
 
 export type PlaceOrderResult = { order: ApiOrder; fills: { price: string; size: string }[]; duplicate?: boolean };
@@ -372,14 +470,148 @@ export const placeOrder = (accountId: string, body: PlaceOrderBody) =>
 
 export const cancelAllOrders = (accountId: string) => api<{ canceled: number }>(`/trading/accounts/${accountId}/orders`, { method: "DELETE" });
 
-export const closePosition = (accountId: string, symbol: string) =>
-  api<unknown>(`/trading/accounts/${accountId}/positions/${encodeURIComponent(symbol)}/close`, { method: "POST", body: {}, headers: idem() });
+export const cancelOrder = (accountId: string, orderId: string) => api<unknown>(`/trading/accounts/${accountId}/orders/${orderId}`, { method: "DELETE" });
+
+export const modifyOrder = (accountId: string, orderId: string, body: { size?: string; limitPrice?: string; triggerPrice?: string }) =>
+  api<unknown>(`/trading/accounts/${accountId}/orders/${orderId}`, { method: "PATCH", body });
+
+export const closePosition = (accountId: string, symbol: string, size?: string) =>
+  api<unknown>(`/trading/accounts/${accountId}/positions/${encodeURIComponent(symbol)}/close`, { method: "POST", body: size ? { size } : {}, headers: idem() });
+
+export type CloseAllResult = { results: { symbol: string; side: "LONG" | "SHORT"; closed: string; remaining: string; error?: { code: string; message: string } }[] };
+
+export const closeAllPositions = (accountId: string, side?: "LONG" | "SHORT") =>
+  api<CloseAllResult>(`/trading/accounts/${accountId}/positions/close-all`, { method: "POST", body: side ? { side } : {} });
+
+/* ---------------- Performance, risk history, breach review ---------------- */
+
+export type ApiPerformance = {
+  accountId: string;
+  sampledFills: number;
+  totalFills: number;
+  truncated: boolean;
+  fills: number;
+  closes: number;
+  wins: number;
+  losses: number;
+  winRatePct: string | null;
+  grossProfit: string;
+  grossLoss: string;
+  profitFactor: string | null;
+  averageWin: string | null;
+  averageLoss: string | null;
+  payoffRatio: string | null;
+  expectancy: string | null;
+  largestWin: string;
+  largestLoss: string;
+  maxConsecutiveWins: number;
+  maxConsecutiveLosses: number;
+  currentStreak: { type: "WIN" | "LOSS" | "NONE"; length: number };
+  totalFees: string;
+  netRealizedPnl: string;
+  maxRealizedDrawdown: string;
+  maxRealizedDrawdownPct: string | null;
+  tradingDays: number;
+  profitableDays: number;
+  bestDay: { date: string; net: string } | null;
+  worstDay: { date: string; net: string } | null;
+  daily: { date: string; net: string; fills: number; cumulative: string }[];
+};
+
+export function usePerformance(accountId: string | null) {
+  return useQuery({
+    queryKey: ["trading", "performance", accountId],
+    queryFn: () => api<ApiPerformance>(`/trading/accounts/${accountId}/performance`),
+    enabled: !!accountId,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+}
+
+/** Newest fills of the account (the backend returns the latest 50). */
+export function useAccountFills(accountId: string | null) {
+  return useQuery({
+    queryKey: ["trading", "fills", accountId],
+    queryFn: async () => (await api<unknown[]>(`/trading/accounts/${accountId}/fills`)).map((f) => withSymbol<ApiFill>(f)),
+    enabled: !!accountId,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+}
+
+export type ApiRiskEvent = { id: string; type: string; details: unknown; createdAt: string };
+
+export function useRiskEvents(accountId: string | null, limit = 25) {
+  return useQuery({
+    queryKey: ["trading", "risk-events", accountId, limit],
+    queryFn: () => api<{ items: ApiRiskEvent[]; nextBefore: string | null }>(`/trading/accounts/${accountId}/risk-events?limit=${limit}`),
+    enabled: !!accountId,
+    refetchInterval: 30_000,
+    retry: false,
+  });
+}
+
+export type ApiBreachReview = {
+  breachEventId: string;
+  breachedAt: string;
+  deadlineAt: string;
+  review: { id: string; status: "OPEN" | "APPROVED" | "REJECTED"; reason: string; requestedAt: string; resolutionNote?: string | null } | null;
+} | null;
+
+export function useBreachReview(accountId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ["trading", "breach-review", accountId],
+    queryFn: () => api<ApiBreachReview>(`/trading/accounts/${accountId}/breach-review`),
+    enabled: !!accountId && enabled,
+    retry: false,
+  });
+}
+
+export const requestBreachReview = (accountId: string, reason: string) =>
+  api<unknown>(`/trading/accounts/${accountId}/breach-review`, { method: "POST", body: { reason } });
+
+/* ---------------- Error messages ---------------- */
+
+/** Stable backend error codes (docs/trading-engine.md section 4) mapped to short, readable lines. The backend message is the fallback. */
+const CODE_TEXT: Record<string, string> = {
+  MARKET_FEED_STALE: "Prices are delayed, trading is paused for a moment. Try again shortly.",
+  MARKET_DISABLED: "This market is not available for trading.",
+  MARKET_CLOSE_ONLY: "This market only accepts orders that reduce a position.",
+  MARKET_PRICE_DIVERGENCE: "New positions are paused: the order book and mark price disagree.",
+  TRADING_PAUSED: "Trading is paused.",
+  ACCOUNT_NOT_ACTIVE: "This account is not active, so it cannot trade.",
+  INVALID_LOT: "Size does not fit the market lot step.",
+  INVALID_TICK: "Price does not fit the market tick size.",
+  BELOW_MIN_NOTIONAL: "Order value is below the market minimum.",
+  LEVERAGE_CAP: "Leverage is above the maximum for this market or plan.",
+  INSUFFICIENT_MARGIN: "Not enough available margin for this order.",
+  GROSS_EXPOSURE_CAP: "Total exposure would go above the account limit.",
+  POSITION_CAP: "This would go above the position limit of the market.",
+  LIQUIDITY_GUARD: "Order is too large for the visible liquidity.",
+  LIQUIDITY_UNAVAILABLE: "Order book depth is not available yet.",
+  VISIBLE_BOOK_TOO_THIN: "The order book is too thin for this size.",
+  OPEN_SLIPPAGE_EXCEEDED: "Price moved too far while filling. Try a smaller size or a limit order.",
+  POST_ONLY_WOULD_TAKE: "A post-only order would fill immediately.",
+  REDUCE_ONLY: "A reduce-only order must reduce an open position.",
+  REDUCE_ONLY_EXCESS: "Reduce-only size is larger than the open position.",
+  NO_POSITION: "There is no open position to close.",
+  OPEN_ORDER_LIMIT: "Too many open orders.",
+  OPEN_POSITION_LIMIT: "Too many open positions.",
+  EXIT_LEG_LIMIT: "Too many TP / SL orders on this position.",
+  EXIT_SIZE_EXCEEDS_POSITION: "TP / SL size is larger than the position.",
+  WOULD_BREACH: "This order would take the account to its daily or max drawdown limit.",
+  ORDER_ALREADY_FILLED: "This order is already filled.",
+  ORDER_NOT_ACTIVE: "This order is no longer active.",
+  IDEMPOTENCY_KEY_REQUIRED: "Order could not be sent safely. Reload the page and try again.",
+  RATE_LIMITED: "Too many requests. Wait a second and try again.",
+};
 
 /** One readable line for any failed call (backend message + request id for support). */
 export function errorText(e: unknown) {
   if (e instanceof ApiError) {
     if (e.status === 401) return "Please sign in to trade.";
-    return e.requestId ? `${e.message} (ref ${e.requestId.slice(0, 8)})` : e.message;
+    const text = (e.code && CODE_TEXT[e.code]) || e.message;
+    return e.requestId ? `${text} (ref ${e.requestId.slice(0, 8)})` : text;
   }
   return "Could not reach the trading server. Try again.";
 }

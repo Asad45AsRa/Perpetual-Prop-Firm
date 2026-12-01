@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronUp, Info, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtNum, fmtPrice, fmtUsd, type Market, type TerminalAccount } from "./data";
 import { LeverageDialog } from "./LeverageDialog";
-import { decimalsOf, errorText, floorToStep, isLive, placeOrder, useMarketRules, useOrderPreview, type LiveAccount, type PreviewBody } from "./tradingApi";
+import { LIMIT_EXPIRIES, decimalsOf, errorText, floorToStep, isLive, placeOrder, useMarketRules, useOrderPreview, type LimitExpiry, type LiveAccount, type PreviewBody } from "./tradingApi";
 import { Checkbox, PanelTabs, Segmented } from "./ui";
 
 const TABS = ["Market", "Limit"] as const;
@@ -135,7 +135,11 @@ function HealthBar({ label, value, used, limit, fill, track, tone }: { label: st
 /** Figma order entry panel (right column) incl. TP / SL and Account Health. */
 export function OrderForm({ account, market, onChanged }: { account: TerminalAccount | LiveAccount; market: Market; onChanged?: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Market");
-  const [leverage, setLeverage] = useState<number>(market.maxLeverage);
+  // Spec: the selected leverage starts at min(3x, maximum available). The account plan can lower the maximum (see planCap).
+  const [levPick, setLevPick] = useState<number>(Math.min(3, market.maxLeverage));
+  const [planCap, setPlanCap] = useState<number | null>(null);
+  const [expiry, setExpiry] = useState<LimitExpiry>("GTC");
+  const [postOnly, setPostOnly] = useState(false);
   const [leverageOpen, setLeverageOpen] = useState(false);
   const [side, setSide] = useState<Side>("long");
   const [unit, setUnit] = useState<Unit>("base");
@@ -155,8 +159,33 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
   const sym = market.symbol;
   const units = [sym, "USD"];
   const price = tab === "Limit" && Number(limitText) > 0 ? Number(limitText) : market.markPrice;
-  const capacity = (account.availableMargin * leverage) / price;
+  // Highest leverage this account may use here: the lower of the market maximum and the plan maximum (the server tells the plan maximum).
+  const levCap = Math.min(market.maxLeverage, planCap ?? Infinity);
+  const leverage = Math.max(1, Math.min(levPick, levCap));
   const sizeBase = Math.max(0, unit === "base" ? Number(sizeText) || 0 : (Number(sizeText) || 0) / price);
+  const heldHere = live?.positions.find((p) => p.symbol === sym);
+  // Size that closes (part of) the open position when the order goes the other way.
+  const oppositeHeld = heldHere && (heldHere.side === "LONG") !== (side === "long") ? Number(heldHere.size) : 0;
+
+  // Server preview of the ticket (real fee, margin, maximum size, the first rule that would refuse the order).
+  // With no size typed yet, a minimum-value probe is sent: the limits it reports do not depend on the size.
+  const entryReady = tab === "Market" || Number(limitText) > 0;
+  const previewBody: PreviewBody | null =
+    live && rules && entryReady
+      ? sizeBase > 0
+        ? { symbol: sym, side: side === "long" ? "BUY" : "SELL", type: tab === "Limit" ? "LIMIT" : "MARKET", size: floorToStep(sizeBase, rules.sizeStep), leverage, limitPrice: tab === "Limit" ? limitText : undefined, reduceOnly, postOnly: tab === "Limit" && postOnly }
+        : { symbol: sym, side: side === "long" ? "BUY" : "SELL", type: tab === "Limit" ? "LIMIT" : "MARKET", notionalUsd: String(Math.max(rules.minNotionalUsd, 10)), leverage, limitPrice: tab === "Limit" ? limitText : undefined, reduceOnly: false }
+      : null;
+  const preview = useOrderPreview(live?.id ?? null, previewBody);
+  const sized = sizeBase > 0;
+  useEffect(() => {
+    if (preview?.maxLeverage) setPlanCap(preview.maxLeverage);
+  }, [preview?.maxLeverage]);
+
+  // Capacity: the server maximum for a NEW entry (margin, exposure cap, position cap, liquidity guard), plus what the opposite position closes.
+  const serverMaxBase = preview?.maxNotionalUsd != null ? Number(preview.maxNotionalUsd) / price : null;
+  const localCapacity = (account.availableMargin * leverage) / price;
+  const capacity = reduceOnly ? oppositeHeld : oppositeHeld + (serverMaxBase ?? localCapacity);
   const value = sizeBase * price;
   const margin = value / leverage;
   const fee = value * market.takerFee;
@@ -164,18 +193,12 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
   const tooBig = sizeBase > capacity + 1e-9;
   const digits = live && rules ? decimalsOf(rules.sizeStep) : price < 10 ? 2 : 5;
 
-  // Server preview of the ticket (real fee, margin and the first rule that would refuse the order). Local numbers stay as the fallback.
-  const previewBody: PreviewBody | null =
-    live && rules && sizeBase > 0 && (tab === "Market" || Number(limitText) > 0)
-      ? { symbol: sym, side: side === "long" ? "BUY" : "SELL", type: tab === "Limit" ? "LIMIT" : "MARKET", size: floorToStep(sizeBase, rules.sizeStep), leverage, limitPrice: tab === "Limit" ? limitText : undefined, reduceOnly }
-      : null;
-  const preview = useOrderPreview(live?.id ?? null, previewBody);
-  const serverBlock = preview?.status === "BLOCKED" ? preview.rejection?.message : null;
-  const shownValue = preview?.notionalUsd ? Number(preview.notionalUsd) : value;
-  const shownMargin = preview?.initialMargin ? Number(preview.initialMargin) : margin;
-  const shownFee = preview?.estimatedFee ? Number(preview.estimatedFee) : fee;
-  const heldHere = live?.positions.find((p) => p.symbol === sym);
-  const canSubmit = !account.breached && !busy && !serverBlock && sizeBase > 0 && !tooBig && (tab === "Market" || Number(limitText) > 0);
+  const serverBlock = sized && preview?.status === "BLOCKED" ? preview.rejection?.message : null;
+  const feedPaused = preview?.feedStatus === "PAUSED";
+  const shownValue = sized && preview?.notionalUsd ? Number(preview.notionalUsd) : value;
+  const shownMargin = sized && preview?.initialMargin ? Number(preview.initialMargin) : margin;
+  const shownFee = sized && preview?.estimatedFee ? Number(preview.estimatedFee) : fee;
+  const canSubmit = !account.breached && !busy && !serverBlock && !feedPaused && sizeBase > 0 && !tooBig && (tab === "Market" || Number(limitText) > 0);
 
   // Percent of capacity -> size (keeps the field in the selected unit).
   const applyPct = (p: number) => {
@@ -217,6 +240,8 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
         limitPrice: tab === "Limit" ? limitText : undefined,
         leverage,
         reduceOnly,
+        postOnly: tab === "Limit" && postOnly ? true : undefined,
+        expiry: tab === "Limit" ? expiry : undefined,
       });
       const filled = res.fills.length > 0;
       let msg = res.duplicate
@@ -321,6 +346,13 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
               </button>
               <span className="bg-gold-accent/15 px-[8px] py-[5px] text-[12px] text-white">USDC</span>
             </div>
+            <div className="mt-[12px] flex items-center justify-between gap-[8px]">
+              <Checkbox checked={postOnly} onChange={setPostOnly} label="Post only" />
+              <span className="flex items-center gap-[8px] text-[12px] text-white/50">
+                Expires
+                <MiniSelect value={expiry} options={LIMIT_EXPIRIES} onChange={setExpiry} label="Limit order expiry" className="h-[28px] bg-gold-accent/10" />
+              </span>
+            </div>
           </div>
         )}
 
@@ -335,7 +367,7 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
             </button>
             <Segmented options={units} value={unit === "base" ? sym : "USD"} onChange={onUnit} label="Size unit" className="p-[4px]" />
           </div>
-          {tooBig && <p className="mt-[6px] text-[11px] text-trade-short">More than your available capacity.</p>}
+          {tooBig && <p className="mt-[6px] text-[11px] text-trade-short">{preview?.binding?.message ? `More than the maximum: ${preview.binding.message.toLowerCase()}.` : "More than your available capacity."}</p>}
           {!tooBig && serverBlock && <p className="mt-[6px] text-[11px] text-trade-short">{serverBlock}</p>}
         </div>
 
@@ -374,9 +406,7 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
             <TriggerField kind="Stop loss" state={sl} onChange={setSl} side={side} entry={price} sizeBase={sizeBase} />
             <p className="flex gap-[5px] text-[10px] leading-[1.3] text-white/50">
               <Info aria-hidden className="mt-[1px] h-[14px] w-[14px] shrink-0" />
-              {tp.exec === "Limit" || sl.exec === "Limit"
-                ? "When the mark price reaches your trigger, the limit order is placed. It may stay open without a fill."
-                : "When the mark price reaches your trigger, a market order closes the position."}
+              When the mark price or the order book reaches your trigger, the whole position is closed at the live book price (taker fee). A thin book may fill only part of it, the rest stays armed.
             </p>
           </div>
         )}
@@ -412,7 +442,16 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
         {account.breached && (
           <p role="alert" className="flex items-center gap-[10px] bg-trade-short/10 px-[11px] py-[8px] text-[12px] leading-[1.2] text-trade-short">
             <AlertTriangle aria-hidden className="h-[23px] w-[23px] shrink-0" strokeWidth={1.5} />
-            This account reached its Max DD limit. New orders are closed.
+            {live?.breachType === "DAILY_LOSS_BREACH" ? "This account reached its Daily Loss limit." : live?.breachType === "MAX_DRAWDOWN_BREACH" ? "This account reached its Max DD limit." : "This account is not active."} New orders are closed.
+          </p>
+        )}
+
+        {live?.overCap && !account.breached && (
+          <p role="status" className="bg-gold-accent/10 px-[11px] py-[8px] text-[12px] leading-[1.3] text-white/80">Total exposure is above the {live.grossExposureMultiple}× equity cap. Only orders that reduce a position are accepted.</p>
+        )}
+        {live && !account.breached && (feedPaused || live.feedHealthy === false) && (
+          <p role="status" className="bg-trade-short/10 px-[11px] py-[8px] text-[12px] leading-[1.3] text-trade-short">
+            {feedPaused ? "Prices are delayed, trading is paused until the feed recovers." : "A price for one of your open positions is delayed, so the account is not evaluated right now."}
           </p>
         )}
 
@@ -425,9 +464,21 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
           <Row label="Est. liquidation price">{!live && liq ? `$${fmtPrice(liq)}` : "—"}</Row>
           <Row label="Required margin">{fmtUsd(shownMargin)}</Row>
           <Row label="Estimated fee">
-            {fmtUsd(shownFee, 4)} <span className="text-[10px] text-white/50">({(market.takerFee * 100).toFixed(4)}% taker)</span>
+            {fmtUsd(shownFee, 4)}{" "}
+            <span className="text-[10px] text-white/50">
+              ({sized && preview?.feeRate ? (Number(preview.feeRate) * 100).toFixed(4) : (market.takerFee * 100).toFixed(4)}% {sized && preview?.liquidity ? preview.liquidity.toLowerCase() : "taker"})
+            </span>
           </Row>
-          <Row label="Price protection">0.5%</Row>
+          {live ? (
+            <>
+              <Row label="Max order value">{preview?.maxNotionalUsd != null ? fmtUsd(Number(preview.maxNotionalUsd), 0) : "—"}</Row>
+              <Row label="Risk room after fee">
+                {sized && preview?.riskRoomAfterFee ? <span className={Number(preview.riskRoomAfterFee) <= 0 ? "text-trade-short" : "text-white"}>{fmtUsd(Number(preview.riskRoomAfterFee))}</span> : "—"}
+              </Row>
+            </>
+          ) : (
+            <Row label="Price protection">0.5%</Row>
+          )}
         </div>
 
         <div className="border-t border-white/10 pt-[20px]">
@@ -455,7 +506,7 @@ export function OrderForm({ account, market, onChanged }: { account: TerminalAcc
         </div>
       </div>
 
-      <LeverageDialog open={leverageOpen} onClose={() => setLeverageOpen(false)} market={market} value={leverage} onConfirm={setLeverage} />
+      <LeverageDialog open={leverageOpen} onClose={() => setLeverageOpen(false)} market={{ ...market, maxLeverage: levCap }} value={leverage} onConfirm={setLevPick} />
     </section>
   );
 }

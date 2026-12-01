@@ -2,6 +2,8 @@ import { cn } from "@/lib/utils";
 import { averageHold, holdBuckets, marketBreakdown, paceDiscipline, resultBreakdown, sides, winLossSplit, type StatLine } from "./data";
 import { StatTiles } from "./EquityTab";
 import { Card, GoldChip, MarketIcon, toneText, usd } from "./ui";
+import { useRiskEvents } from "@/components/terminal/tradingApi";
+import { isClose, marketStats, num, sideStats, type LiveAccountData } from "./accountApi";
 
 function StatList({ rows }: { rows: StatLine[] }) {
   return (
@@ -71,7 +73,9 @@ function HoldingTime() {
   );
 }
 
-function SideCard({ s }: { s: (typeof sides)[number] }) {
+type SideRow = { side: string; closed: number; result: string; hitRate: string; avg: string; tone: "green" | "red" };
+
+function SideCard({ s }: { s: SideRow }) {
   return (
     <Card title={s.side} action={<span className="pt-[2px] text-[12px] text-white/50">{s.closed} closed</span>} bodyClassName="px-[16px] pb-[16px]">
       <p className={cn("text-[34px] leading-[1.2] tracking-[-0.7px] sm:text-[40px]", toneText(s.tone))}>{s.result}</p>
@@ -91,9 +95,11 @@ function SideCard({ s }: { s: (typeof sides)[number] }) {
 
 const MB_COLS = "grid grid-cols-[minmax(110px,1.4fr)_minmax(110px,1.2fr)_0.7fr_0.8fr_0.8fr_0.9fr] items-center gap-x-[12px]";
 
-function MarketBreakdown() {
+type BreakdownRow = { market: string; volume: string; share: string; trades: number; winRate: string; costs: string; net: number };
+
+function MarketBreakdown({ rows = marketBreakdown, subtitle = "Volume, costs and result per market" }: { rows?: BreakdownRow[]; subtitle?: string }) {
   return (
-    <Card title="Market breakdown" subtitle="Volume, costs and result per market">
+    <Card title="Market breakdown" subtitle={subtitle}>
       <div className="overflow-x-auto">
         <div className="min-w-[720px]">
           <div className={cn(MB_COLS, "h-[47px] bg-white/[0.04] px-[16px] text-[12px] text-white/50")}>
@@ -105,7 +111,7 @@ function MarketBreakdown() {
             <span className="text-right">Net PnL</span>
           </div>
           <ul>
-            {marketBreakdown.map((m) => (
+            {rows.map((m) => (
               <li key={m.market} className={cn(MB_COLS, "h-[68px] border-t-[0.7px] border-white/[0.06] px-[16px] text-[13px] text-white")}>
                 <span className="flex items-center gap-[7px]">
                   <MarketIcon market={m.market} />
@@ -128,8 +134,124 @@ function MarketBreakdown() {
   );
 }
 
-/** Figma "Stats & Discipline" tab (frame 1669:2356). */
-export function StatsTab() {
+const EVENT_TEXT: Record<string, string> = {
+  DAILY_LOSS_BREACH: "Daily loss limit breached",
+  MAX_DRAWDOWN_BREACH: "Max drawdown limit breached",
+  PROFIT_TARGET_REACHED: "Profit target reached",
+  ACCOUNT_PASSED: "Account passed",
+  DAILY_RESET: "Daily reset",
+};
+const eventText = (type: string) => EVENT_TEXT[type] ?? type.toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** Risk and breach history written by the risk engine (newest first). */
+function RiskEvents({ accountId }: { accountId: string }) {
+  const q = useRiskEvents(accountId, 15);
+  const items = q.data?.items ?? [];
+  return (
+    <Card title="Risk events" subtitle="Breaches, passes and limit changes on this account" bodyClassName="border-t-[0.7px] border-white/[0.06]">
+      {items.length === 0 ? (
+        <p className="py-8 text-center text-[13px] text-white/50">{q.isPending ? "Loading…" : "No risk events yet."}</p>
+      ) : (
+        <ul>
+          {items.map((e) => (
+            <li key={e.id} className="flex h-[48px] items-center justify-between border-b-[0.7px] border-white/[0.06] px-[16px] text-[13px] last:border-b-0">
+              <span className="text-white">{eventText(e.type)}</span>
+              <span className="text-white/50">{e.createdAt.slice(0, 16).replace("T", " ")} UTC</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function LiveStats({ live }: { live: LiveAccountData }) {
+  const { perf, fills, overview } = live;
+  const start = num(live.meta.startingBalance);
+  const net = num(perf?.netRealizedPnl);
+  const fees = num(perf?.totalFees);
+  const tone = (v: number): "green" | "red" | undefined => (v > 0 ? "green" : v < 0 ? "red" : undefined);
+  const signed = (v: number) => usd(v, true);
+  const optional = (v: string | null | undefined, f: (x: number) => string) => (v == null ? "—" : f(num(v)));
+
+  const breakdown = [
+    { label: "Gross result", value: signed(net + fees), tone: tone(net + fees) },
+    { label: "Trading fees", value: usd(fees) },
+    { label: "Funding", value: signed(live.funding), tone: tone(live.funding) },
+    { label: "Net result", value: signed(net), tone: tone(net) },
+  ];
+  const split: StatLine[] = [
+    { label: "Winners", value: String(perf?.wins ?? 0) },
+    { label: "Losers", value: String(perf?.losses ?? 0) },
+    { label: "Average winner", value: optional(perf?.averageWin, signed), tone: "green" },
+    { label: "Average loser", value: optional(perf?.averageLoss, (v) => signed(-v)), tone: "red" },
+    { label: "Best trade", value: signed(num(perf?.largestWin)), tone: "green" },
+    { label: "Worst trade", value: signed(-num(perf?.largestLoss)), tone: "red" },
+    { label: "Expectancy", value: optional(perf?.expectancy, signed), tone: tone(num(perf?.expectancy)) },
+    { label: "Payoff ratio", value: perf?.payoffRatio ?? "—" },
+  ];
+  const volume = fills.reduce((sum, f) => sum + num(f.price) * num(f.size), 0);
+  const pace: StatLine[] = [
+    { label: `Volume (latest ${fills.length} fills)`, value: usd(volume) },
+    { label: "Closed trades", value: String(perf?.closes ?? 0) },
+    { label: "Open right now", value: String(overview?.positions.length ?? 0) },
+    { label: "Active days", value: String(perf?.tradingDays ?? 0) },
+    { label: "Profitable days", value: String(perf?.profitableDays ?? 0) },
+    { label: "Return on size", value: start > 0 ? `${net >= 0 ? "+" : ""}${((net / start) * 100).toFixed(2)}%` : "—", tone: tone(net) },
+    { label: "Deepest pullback", value: perf ? `-${usd(num(perf.maxRealizedDrawdown))}${perf.maxRealizedDrawdownPct ? ` (${perf.maxRealizedDrawdownPct}%)` : ""}` : "—", tone: "red" },
+    { label: "Longest streaks", value: `${perf?.maxConsecutiveWins ?? 0}W / ${perf?.maxConsecutiveLosses ?? 0}L` },
+  ];
+
+  const sd = sideStats(fills);
+  const sideRows: SideRow[] = (["Long", "Short"] as const).map((k) => ({
+    side: `${k} side`,
+    closed: sd[k].closed,
+    result: signed(sd[k].net),
+    hitRate: sd[k].closed ? `${((sd[k].wins / sd[k].closed) * 100).toFixed(1)}%` : "—",
+    avg: sd[k].closed ? signed(sd[k].net / sd[k].closed) : "—",
+    tone: sd[k].net >= 0 ? "green" : "red",
+  }));
+
+  const ms = marketStats(fills);
+  const totalVolume = ms.reduce((sum, m) => sum + m.volume, 0);
+  const rows: BreakdownRow[] = ms.map((m) => ({
+    market: m.market,
+    volume: usd(m.volume),
+    share: `${totalVolume > 0 ? ((m.volume / totalVolume) * 100).toFixed(1) : "0.0"}% of total`,
+    trades: m.trades,
+    winRate: m.trades ? `${((m.wins / m.trades) * 100).toFixed(1)}%` : "—",
+    costs: usd(m.fees),
+    net: m.net,
+  }));
+
+  return (
+    <div className="flex flex-col gap-[16px]">
+      <StatTiles items={breakdown} />
+      <div className="grid gap-[16px] lg:grid-cols-2">
+        <Card strip title="Win / loss split" subtitle="How your trades resolve" bodyClassName="pt-[6px]">
+          <StatList rows={split} />
+        </Card>
+        <Card strip title="Pace & discipline" subtitle="Activity across the account" bodyClassName="pt-[6px]">
+          <StatList rows={pace} />
+        </Card>
+      </div>
+      <div className="grid gap-[16px] lg:grid-cols-2">
+        {sideRows.map((r) => (
+          <SideCard key={r.side} s={r} />
+        ))}
+      </div>
+      <MarketBreakdown rows={rows} subtitle={`Volume, costs and result per market · latest ${fills.length} fills`} />
+      <RiskEvents accountId={live.meta.id} />
+      {perf?.truncated && <p className="text-[11px] text-white/40">Performance covers the newest {perf.sampledFills} of {perf.totalFills} fills.</p>}
+      {/* The trading engine does not store when a position was opened, so holding time cannot be shown. */}
+      {fills.some(isClose) ? null : <p className="text-[12px] text-white/40">Statistics appear after your first closed trade.</p>}
+    </div>
+  );
+}
+
+/** Figma "Stats & Discipline" tab (frame 1669:2356). `live` = the selected real account; without it the demo numbers show. */
+export function StatsTab({ live }: { live?: LiveAccountData | null }) {
+  if (live) return <LiveStats live={live} />;
   return (
     <div className="flex flex-col gap-[16px]">
       <StatTiles items={resultBreakdown.map((r) => ({ label: r.label, value: r.value, tone: "tone" in r ? r.tone : undefined }))} />

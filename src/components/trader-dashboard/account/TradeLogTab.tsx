@@ -11,16 +11,17 @@ import { Card, MarketIcon, usd } from "./ui";
 const COLS = "grid grid-cols-[minmax(96px,1fr)_130px_130px_70px_90px_70px_70px_90px_44px] items-center gap-x-[12px]";
 
 /** Figma "Trade Log" tab (frame 1669:3245): closed trades with UTC open/close, duration, gross, fees, funding, net and share. */
-export function TradeLogTab() {
+export function TradeLogTab({ trades }: { trades?: ClosedTrade[] }) {
+  const log = trades ?? tradeLog;
   const [filter, setFilter] = useState<TradeFilter>("All");
   const { share, notice } = useShare();
-  const rows = filter === "All" ? tradeLog : tradeLog.filter((t) => t.side === filter);
+  const rows = filter === "All" ? log : log.filter((t) => t.side === filter);
   const summary = (t: ClosedTrade) => `${t.side} ${t.market} · ${t.opened} → ${t.closed} UTC (${t.duration}) · net ${usd(t.net, true)}`;
 
   return (
     <Card
       title="Trade log"
-      subtitle={`${tradeLog.length} closed`}
+      subtitle={`${log.length} closed${trades ? " · latest fills" : ""}`}
       action={
         // Figma: small "All ▾" dropdown (same control as the Home account picker).
         <AccountSelect

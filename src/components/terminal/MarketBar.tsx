@@ -21,7 +21,9 @@ function Countdown({ to }: { to: number }) {
 }
 
 /** Figma market strip: market picker, mark / oracle price, volume, open interest, funding + countdown, order-book toggle. */
-export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook }: { market: Market; onPickMarket: () => void; bookOpen: boolean; onToggleBook: () => void }) {
+const FEED_STYLE: Record<string, string> = { LIVE: "text-trade-long", DELAYED: "text-gold-accent", PAUSED: "text-trade-short" };
+
+export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook, feedStatus }: { market: Market; onPickMarket: () => void; bookOpen: boolean; onToggleBook: () => void; feedStatus?: string }) {
   return (
     <div className="flex h-[72px] items-center gap-[17px] bg-gold-accent/[0.09] pl-[11px] pr-[14px]">
       <button type="button" onClick={onPickMarket} aria-haspopup="dialog" className="flex h-[50px] w-[163px] shrink-0 items-center gap-[7px] bg-[rgba(183,156,96,0.1)] px-[11px] text-left hover:bg-[rgba(183,156,96,0.16)]">
@@ -59,6 +61,12 @@ export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook }: { ma
           }
         />
       </div>
+
+      {feedStatus && (
+        <span title="LIVE: fresh prices. DELAYED: mark older than 2 s. PAUSED: prices stale, trading blocked." className={`hidden shrink-0 text-[12px] leading-none md:block ${FEED_STYLE[feedStatus] ?? "text-white/50"}`}>
+          ● {feedStatus.charAt(0) + feedStatus.slice(1).toLowerCase()}
+        </span>
+      )}
 
       <button
         type="button"

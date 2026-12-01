@@ -42,7 +42,7 @@ export type Market = "BTC" | "ETH" | "SOL" | "BNB";
 
 export type Position = {
   id: string;
-  market: Market;
+  market: string;
   leverage: number;
   side: "Long" | "Short";
   size: number;
@@ -76,7 +76,7 @@ export const calendarPnl: Record<string, number> = {
 export const CALENDAR_START = { year: 2026, month: 9 };
 export const CALENDAR_TODAY = "2026-10-10";
 
-export const marketMix: { market: Market; trades: number; pnl: number }[] = [
+export const marketMix: { market: string; trades: number; pnl: number }[] = [
   { market: "BTC", trades: 2, pnl: 210.5 },
   { market: "ETH", trades: 1, pnl: 412.8 },
   { market: "SOL", trades: 1, pnl: 330 },
@@ -132,7 +132,7 @@ export const sides = [
   { side: "Short side", closed: 2, result: "-$295.00", hitRate: "0.0%", avg: "-$147.50", tone: "red" },
 ] as const;
 
-export const marketBreakdown: { market: Market; volume: string; share: string; trades: number; winRate: string; costs: string; net: number }[] = [
+export const marketBreakdown: { market: string; volume: string; share: string; trades: number; winRate: string; costs: string; net: number }[] = [
   { market: "BTC", volume: "$133,213.61", share: "46.1% of total", trades: 2, winRate: "50.0%", costs: "$103.84", net: 210.5 },
   { market: "ETH", volume: "$72,180.40", share: "25.0% of total", trades: 1, winRate: "100.0%", costs: "$48.12", net: 412.8 },
   { market: "SOL", volume: "$48,920.14", share: "16.9% of total", trades: 1, winRate: "100.0%", costs: "$31.66", net: 330 },
@@ -143,7 +143,7 @@ export const marketBreakdown: { market: Market; volume: string; share: string; t
 
 export type ClosedTrade = {
   id: string;
-  market: Market;
+  market: string;
   side: "Long" | "Short";
   opened: string;
   closed: string;
