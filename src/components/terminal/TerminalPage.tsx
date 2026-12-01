@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { TraderSidebar } from "@/components/trader-dashboard/TraderSidebar";
 import { AccountBar } from "./AccountBar";
@@ -13,6 +13,7 @@ import { OrderForm } from "./OrderForm";
 import { PositionsPanel } from "./PositionsPanel";
 import { PriceChart } from "./PriceChart";
 import { TerminalRail } from "./TerminalRail";
+import { isLive, useAccountStream, useOrderHistory, useRisk, useTradingAccounts, useFundingHistory, toLiveAccountView, type LiveAccount } from "./tradingApi";
 
 /**
  * Figma "Terminal Design" (1440 frame): icon rail + account bar, then
@@ -25,13 +26,29 @@ export function TerminalPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [symbol, setSymbol] = useState(MARKETS[0].symbol);
   const [marketOpen, setMarketOpen] = useState(false);
-  const account = terminalAccounts.find((a) => a.id === accountId) ?? terminalAccounts[0];
+  // Real accounts from the backend. Until they load (or when nobody is signed in) the demo accounts stay, exactly as before.
+  const { metas, status } = useTradingAccounts();
+  const liveMode = status === "ready" && metas.length > 0;
+  const selectedId = liveMode ? (metas.find((a) => a.id === accountId)?.id ?? metas[0].id) : null;
+  const stream = useAccountStream(selectedId);
+  const risk = useRisk(selectedId);
+  const signal = `${stream.orders.map((o) => o.id + o.status + o.filledSize).join(",")}|${stream.fills[0]?.id ?? ""}`;
+  const history = useOrderHistory(selectedId, signal);
+  const funding = useFundingHistory(selectedId);
+  const accounts = useMemo(
+    () => (liveMode ? metas.map((m) => toLiveAccountView(m, m.id === selectedId ? stream.overview : null, m.id === selectedId ? (risk.data ?? null) : null)) : terminalAccounts),
+    [liveMode, metas, selectedId, stream.overview, risk.data],
+  );
   // Live prices for every backend market (BTC, ETH today); the rest keep their sample numbers.
   const ticks = useMarketPrices();
   // Only markets the backend serves; BTC fallback while the feed loads or if the backend is down.
   const symbols = Object.keys(ticks).sort();
   const markets = (symbols.length ? symbols : [MARKETS[0].symbol]).map((s) => withLive(baseMarket(s, ticks[s]?.marketType), ticks[s]));
   const market = markets.find((m) => m.symbol === symbol) ?? markets[0];
+  const picked = accounts.find((a) => a.id === (selectedId ?? accountId)) ?? accounts[0];
+  // The account bar's "Oracle price" is the selected market's oracle price.
+  const account = isLive(picked) ? { ...picked, oraclePrice: market.oraclePrice } : picked;
+  const live: LiveAccount | null = isLive(account) ? account : null;
 
   return (
     <div className="flex min-h-screen bg-ink">
@@ -42,7 +59,7 @@ export function TerminalPage() {
 
       <main className="min-w-0 flex-1 px-[10px] pb-[10px] pt-[10px] lg:pt-[23px]">
         <h1 className="sr-only">Trading terminal</h1>
-        <AccountBar account={account} onSelect={setAccountId} onMenu={() => setMenuOpen(true)} />
+        <AccountBar account={account} accounts={accounts} onSelect={setAccountId} onMenu={() => setMenuOpen(true)} />
 
         {/* auto + 1fr rows: the tall order form (spans both rows) grows the table row, not the chart row. */}
         <div className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? "xl:grid-cols-[minmax(0,1fr)_275px_296px]" : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
@@ -52,7 +69,7 @@ export function TerminalPage() {
           </div>
 
           <div className={cn("min-w-0 xl:row-span-2 xl:row-start-1", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
-            <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} />
+            <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} />
           </div>
 
           {bookOpen && (
@@ -63,7 +80,7 @@ export function TerminalPage() {
           )}
 
           <div className={cn("min-w-0 xl:col-start-1 xl:row-start-2", bookOpen && "xl:col-span-2")}>
-            <PositionsPanel />
+            <PositionsPanel account={account} market={market} data={live ? { positions: live.positions, orders: stream.orders, fills: stream.fills, history, funding, refresh: stream.refresh } : null} />
           </div>
         </div>
       </main>

@@ -10,7 +10,7 @@ import { TRADE_COLORS, fmtUsd, terminalAccounts, type TerminalAccount } from "./
 import { Divider, Ring, Stat } from "./ui";
 
 /** Figma account switcher: Active / Inactive tabs, then one row per account (name + size · plan · split). */
-function AccountSwitcher({ account, onSelect }: { account: TerminalAccount; onSelect: (id: string) => void }) {
+function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAccount; accounts: TerminalAccount[]; onSelect: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"active" | "inactive">(account.active ? "active" : "inactive");
   const ref = useRef<HTMLDivElement>(null);
@@ -28,8 +28,8 @@ function AccountSwitcher({ account, onSelect }: { account: TerminalAccount; onSe
     };
   }, [open]);
 
-  const active = terminalAccounts.filter((a) => a.active);
-  const inactive = terminalAccounts.filter((a) => !a.active);
+  const active = accounts.filter((a) => a.active);
+  const inactive = accounts.filter((a) => !a.active);
   const list = tab === "active" ? active : inactive;
 
   return (
@@ -89,7 +89,7 @@ function AccountSwitcher({ account, onSelect }: { account: TerminalAccount; onSe
 }
 
 /** Figma top bar: account switcher, status, account stats, the three limit rings, payouts, bell and profile. */
-export function AccountBar({ account, onSelect, onMenu }: { account: TerminalAccount; onSelect: (id: string) => void; onMenu: () => void }) {
+export function AccountBar({ account, accounts = terminalAccounts, onSelect, onMenu }: { account: TerminalAccount; accounts?: TerminalAccount[]; onSelect: (id: string) => void; onMenu: () => void }) {
   return (
     <header className="relative flex flex-wrap items-center gap-[8px] border border-gold-accent/[0.13] bg-[#0a0805] px-[10px] py-[16px] md:h-[74px] md:flex-nowrap md:gap-[11px] md:px-[14px] md:py-0">
       {/* Figma glow rebuilt in CSS: warm light from the top centre, fading to the dark bar. */}
@@ -105,7 +105,7 @@ export function AccountBar({ account, onSelect, onMenu }: { account: TerminalAcc
       </button>
 
       <div className="relative flex shrink-0 items-center gap-[8px] md:gap-[11px]">
-        <AccountSwitcher account={account} onSelect={onSelect} />
+        <AccountSwitcher account={account} accounts={accounts} onSelect={onSelect} />
         {account.breached && (
           <span className="flex h-[34px] items-center border-l border-trade-short bg-[rgba(255,70,70,0.07)] px-[10px] text-[12px] text-trade-short">Breached</span>
         )}

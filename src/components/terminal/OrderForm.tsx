@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowDownLeft, ArrowUpRight, ChevronDown, ChevronUp, Inf
 import { cn } from "@/lib/utils";
 import { fmtNum, fmtPrice, fmtUsd, type Market, type TerminalAccount } from "./data";
 import { LeverageDialog } from "./LeverageDialog";
+import { decimalsOf, errorText, floorToStep, isLive, placeOrder, useMarketRules, useOrderPreview, type LiveAccount, type PreviewBody } from "./tradingApi";
 import { Checkbox, PanelTabs, Segmented } from "./ui";
 
 const TABS = ["Market", "Limit"] as const;
@@ -132,7 +133,7 @@ function HealthBar({ label, value, used, limit, fill, track, tone }: { label: st
 }
 
 /** Figma order entry panel (right column) incl. TP / SL and Account Health. */
-export function OrderForm({ account, market }: { account: TerminalAccount; market: Market }) {
+export function OrderForm({ account, market, onChanged }: { account: TerminalAccount | LiveAccount; market: Market; onChanged?: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Market");
   const [leverage, setLeverage] = useState<number>(market.maxLeverage);
   const [leverageOpen, setLeverageOpen] = useState(false);
@@ -147,6 +148,9 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
   const [reduceOnly, setReduceOnly] = useState(false);
   const [healthOpen, setHealthOpen] = useState(true);
   const [placed, setPlaced] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const live = isLive(account) ? account : null;
+  const rules = useMarketRules(market.symbol);
 
   const sym = market.symbol;
   const units = [sym, "USD"];
@@ -158,8 +162,20 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
   const fee = value * market.takerFee;
   const liq = sizeBase > 0 ? price * (side === "long" ? 1 - 1 / leverage : 1 + 1 / leverage) : null;
   const tooBig = sizeBase > capacity + 1e-9;
-  const canSubmit = !account.breached && sizeBase > 0 && !tooBig && (tab === "Market" || Number(limitText) > 0);
-  const digits = price < 10 ? 2 : 5;
+  const digits = live && rules ? decimalsOf(rules.sizeStep) : price < 10 ? 2 : 5;
+
+  // Server preview of the ticket (real fee, margin and the first rule that would refuse the order). Local numbers stay as the fallback.
+  const previewBody: PreviewBody | null =
+    live && rules && sizeBase > 0 && (tab === "Market" || Number(limitText) > 0)
+      ? { symbol: sym, side: side === "long" ? "BUY" : "SELL", type: tab === "Limit" ? "LIMIT" : "MARKET", size: floorToStep(sizeBase, rules.sizeStep), leverage, limitPrice: tab === "Limit" ? limitText : undefined, reduceOnly }
+      : null;
+  const preview = useOrderPreview(live?.id ?? null, previewBody);
+  const serverBlock = preview?.status === "BLOCKED" ? preview.rejection?.message : null;
+  const shownValue = preview?.notionalUsd ? Number(preview.notionalUsd) : value;
+  const shownMargin = preview?.initialMargin ? Number(preview.initialMargin) : margin;
+  const shownFee = preview?.estimatedFee ? Number(preview.estimatedFee) : fee;
+  const heldHere = live?.positions.find((p) => p.symbol === sym);
+  const canSubmit = !account.breached && !busy && !serverBlock && sizeBase > 0 && !tooBig && (tab === "Market" || Number(limitText) > 0);
 
   // Percent of capacity -> size (keeps the field in the selected unit).
   const applyPct = (p: number) => {
@@ -180,12 +196,62 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
     if (sizeBase > 0) setSizeText(next === "base" ? sizeBase.toFixed(digits) : (sizeBase * price).toFixed(2));
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (!canSubmit) return;
     const exits = tpsl ? [tp.value && "TP", sl.value && "SL"].filter(Boolean).join(" + ") : "";
-    // TODO(backend): POST the order (and TP / SL triggers) to the trading API; this only confirms locally.
-    setPlaced(`${side === "long" ? "Buy" : "Sell"} ${fmtNum(sizeBase, digits)} ${sym} ${tab === "Limit" ? `limit @ ${fmtPrice(price)}` : "at market"}${exits ? ` with ${exits}` : ""} (demo, not sent)`);
-    applyPct(0);
+    if (!live) {
+      // Demo account (nobody signed in / backend unreachable): nothing is sent.
+      setPlaced(`${side === "long" ? "Buy" : "Sell"} ${fmtNum(sizeBase, digits)} ${sym} ${tab === "Limit" ? `limit @ ${fmtPrice(price)}` : "at market"}${exits ? ` with ${exits}` : ""} (demo, not sent)`);
+      applyPct(0);
+      return;
+    }
+    setBusy(true);
+    setPlaced(null);
+    try {
+      const size = floorToStep(sizeBase, rules?.sizeStep ?? 0);
+      const res = await placeOrder(live.id, {
+        symbol: sym,
+        side: side === "long" ? "BUY" : "SELL",
+        type: tab === "Limit" ? "LIMIT" : "MARKET",
+        size,
+        limitPrice: tab === "Limit" ? limitText : undefined,
+        leverage,
+        reduceOnly,
+      });
+      const filled = res.fills.length > 0;
+      let msg = res.duplicate
+        ? "This order was already submitted."
+        : filled
+          ? `${side === "long" ? "Bought" : "Sold"} ${size} ${sym} at ${fmtPrice(Number(res.fills[0].price))}`
+          : `Limit order placed: ${side === "long" ? "buy" : "sell"} ${size} ${sym} @ ${fmtPrice(Number(limitText))}`;
+      // TP / SL need an open position, so they are attached once the entry has filled.
+      if (tpsl && (tp.value || sl.value)) {
+        if (!filled) msg += ". TP / SL were not attached: they need an open position (add them after the order fills).";
+        else {
+          const exitSide = side === "long" ? "SELL" : "BUY";
+          const legs = [
+            { kind: "TAKE_PROFIT" as const, label: "TP", price: triggerPrice(tp, "Take profit", side, price) },
+            { kind: "STOP_LOSS" as const, label: "SL", price: triggerPrice(sl, "Stop loss", side, price) },
+          ].filter((l) => l.price);
+          const failed: string[] = [];
+          for (const l of legs) {
+            try {
+              await placeOrder(live.id, { symbol: sym, side: exitSide, type: l.kind, closePosition: true, triggerPrice: String(+(l.price as number).toFixed(8)), leverage, reduceOnly: true });
+            } catch (e) {
+              failed.push(`${l.label}: ${errorText(e)}`);
+            }
+          }
+          msg += failed.length ? `. Not placed: ${failed.join("; ")}` : `, ${legs.map((l) => l.label).join(" + ")} set`;
+        }
+      }
+      setPlaced(msg);
+      applyPct(0);
+      onChanged?.();
+    } catch (e) {
+      setPlaced(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -240,7 +306,7 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
           <Row label="Free Margin">
             {fmtNum(account.availableMargin, 3)} <span className="text-[10px] text-white/50">USDC</span>
           </Row>
-          <Row label="Position">—</Row>
+          <Row label="Position">{heldHere ? `${heldHere.side === "LONG" ? "" : "-"}${fmtNum(Number(heldHere.size), digits)} ${sym}` : "—"}</Row>
         </div>
 
         {tab === "Limit" && (
@@ -270,6 +336,7 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
             <Segmented options={units} value={unit === "base" ? sym : "USD"} onChange={onUnit} label="Size unit" className="p-[4px]" />
           </div>
           {tooBig && <p className="mt-[6px] text-[11px] text-trade-short">More than your available capacity.</p>}
+          {!tooBig && serverBlock && <p className="mt-[6px] text-[11px] text-trade-short">{serverBlock}</p>}
         </div>
 
         <input
@@ -324,7 +391,7 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
 
         <button
           type="button"
-          onClick={submit}
+          onClick={() => void submit()}
           disabled={!canSubmit}
           className={cn(
             "flex h-[48px] items-center justify-between pl-[16px] pr-[8px] text-[12px] transition-colors",
@@ -350,14 +417,15 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
         )}
 
         <div className="flex flex-col gap-[15px]">
-          <Row label="Order value">{fmtUsd(value)}</Row>
+          <Row label="Order value">{fmtUsd(shownValue)}</Row>
           <Row label="Order size">
             {fmtNum(sizeBase, digits)} {sym}
           </Row>
-          <Row label="Est. liquidation price">{liq ? `$${fmtPrice(liq)}` : "—"}</Row>
-          <Row label="Required margin">{fmtUsd(margin)}</Row>
+          {/* Live accounts use cross margin: the backend has no per-position liquidation price, so none is invented. */}
+          <Row label="Est. liquidation price">{!live && liq ? `$${fmtPrice(liq)}` : "—"}</Row>
+          <Row label="Required margin">{fmtUsd(shownMargin)}</Row>
           <Row label="Estimated fee">
-            {fmtUsd(fee, 4)} <span className="text-[10px] text-white/50">({(market.takerFee * 100).toFixed(4)}% taker)</span>
+            {fmtUsd(shownFee, 4)} <span className="text-[10px] text-white/50">({(market.takerFee * 100).toFixed(4)}% taker)</span>
           </Row>
           <Row label="Price protection">0.5%</Row>
         </div>
@@ -375,13 +443,13 @@ export function OrderForm({ account, market }: { account: TerminalAccount; marke
                 <p className="mt-[8px] text-[24px] leading-none text-white">{fmtUsd(account.equity)}</p>
                 <div className="mt-[18px] flex items-center justify-between border-t border-white/10 pt-[11px] text-[12px] leading-none">
                   <span className="text-white/50">Unrealized P&amp;L</span>
-                  <span className="text-white">$0.00</span>
+                  <span className={live && live.unrealizedPnl !== 0 ? (live.unrealizedPnl > 0 ? "text-trade-long" : "text-trade-short") : "text-white"}>{fmtUsd(live?.unrealizedPnl ?? 0)}</span>
                 </div>
               </div>
               <HealthBar label="Daily Loss" value={`-${fmtUsd(account.dailyLossUsed)}`} used={account.dailyLossUsed} limit={account.dailyLossLimit} fill="bg-trade-blue" track="bg-trade-blue/20" tone="text-trade-blue" />
               <HealthBar label="Max DD" value={`-${fmtUsd(account.maxDdUsed)}`} used={account.maxDdUsed} limit={account.maxDdLimit} fill="bg-trade-short" track="bg-trade-short/20" tone="text-trade-short" />
               <HealthBar label="Profit Target" value={fmtUsd(account.profitMade, 0)} used={account.profitMade} limit={account.profitGoal} fill="bg-trade-long" track="bg-trade-long/20" tone="text-white/50" />
-              <Row label="Leverage Used">0×</Row>
+              <Row label="Leverage Used">{live && live.equity > 0 ? (live.grossExposure / live.equity).toFixed(2) : 0}×</Row>
             </div>
           )}
         </div>

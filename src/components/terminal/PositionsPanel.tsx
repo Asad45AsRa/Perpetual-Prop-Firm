@@ -3,7 +3,9 @@
 import { useState, type ReactNode } from "react";
 import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { cancelAllOrders, closePosition, errorText, isLive, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
 import {
+  MARKETS,
   POSITION_TABS,
   fmtNum,
   fmtUsd,
@@ -13,17 +15,20 @@ import {
   openOrders,
   orderHistory,
   tradeHistory,
+  type Market,
   type PositionTab,
   type Side,
+  type TerminalAccount,
 } from "./data";
 import { Checkbox, MarketIcon } from "./ui";
 
 type Column = { label: string; className?: string };
 
-const MarketCell = () => (
+const MarketCell = ({ symbol = market.symbol, note }: { symbol?: string; note?: ReactNode }) => (
   <span className="flex items-center gap-[10px] text-white">
-    <MarketIcon symbol={market.symbol} icon={market.icon} size={27} />
-    {market.symbol}
+    <MarketIcon symbol={symbol} icon={MARKETS.find((m) => m.symbol === symbol)?.icon} size={27} />
+    {symbol}
+    {note}
   </span>
 );
 const SideCell = ({ side }: { side: Side }) => <span className={isLongSide(side) ? "text-trade-long" : "text-trade-short"}>{side}</span>;
@@ -36,6 +41,127 @@ const EMPTY: Record<PositionTab, [string, string]> = {
   "Order history": ["No orders yet", "Your past orders will appear here."],
   "Funding history": ["No funding payments", "Funding paid or received on your positions will appear here."],
 };
+
+/** Real account data (backend). `null` keeps the demo tables. */
+export type PanelData = { positions: ApiPosition[]; orders: ApiOrder[]; fills: ApiFill[]; history: ApiOrder[]; funding: ApiFunding[]; refresh: () => void };
+
+const utc = (iso: string) => iso.slice(0, 16).replace("T", " ");
+const ORDER_TYPE: Record<ApiOrder["type"], string> = { MARKET: "Market", LIMIT: "Limit", STOP_MARKET: "Stop market", TAKE_PROFIT: "Take profit", STOP_LOSS: "Stop loss" };
+const sideOf = (s: "BUY" | "SELL"): Side => (s === "BUY" ? "Buy" : "Sell");
+
+type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void };
+
+function liveTable(tab: PositionTab, { data, symbol, closing, onClose }: Live): { columns: Column[]; rows: ReactNode[][] } {
+  const keep = <T extends { symbol: string }>(rows: T[]) => (symbol ? rows.filter((r) => r.symbol === symbol) : rows);
+  const typeOfOrder = new Map(data.history.map((o) => [o.id, ORDER_TYPE[o.type]]));
+  switch (tab) {
+    case "Active position":
+      return {
+        columns: ["Market", "Position value", "Entry price", "Mark price", "Unrealized P&L", "Risk stop", "TP / SL", "Actions"].map((label) => ({ label })),
+        rows: data.positions.map((p) => {
+          const exits = data.orders.filter((o) => o.symbol === p.symbol && (o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS") && o.triggerPrice);
+          const tp = exits.find((o) => o.type === "TAKE_PROFIT");
+          const sl = exits.find((o) => o.type === "STOP_LOSS");
+          const pnl = Number(p.unrealizedPnl);
+          return [
+            <MarketCell key="m" symbol={p.symbol} note={<span className={cn("text-[12px]", p.side === "LONG" ? "text-trade-long" : "text-trade-short")}>{p.side === "LONG" ? "Long" : "Short"} {p.leverage}×</span>} />,
+            fmtUsd(Number(p.notional)),
+            fmtNum(Number(p.entryPrice)),
+            fmtNum(Number(p.markPrice)),
+            <span key="p" className={pnl < 0 ? "text-trade-short" : "text-trade-long"}>
+              {fmtUsd(pnl)}
+            </span>,
+            // The backend closes positions on a daily / max drawdown breach at account level (cross margin); there is no per-position stop price.
+            "—",
+            tp || sl ? [tp && `TP ${fmtNum(Number(tp.triggerPrice))}`, sl && `SL ${fmtNum(Number(sl.triggerPrice))}`].filter(Boolean).join(" / ") : "—",
+            <button key="a" type="button" disabled={closing === p.symbol} onClick={() => onClose(p.symbol)} className="text-[12px] text-trade-short disabled:opacity-50">
+              {closing === p.symbol ? "Closing…" : "Close"}
+            </button>,
+          ];
+        }),
+      };
+    case "Open orders":
+      return {
+        columns: ["Market", "Side", "Size", "Time (UTC)", "Type", "Price", "Trigger", "TP / SL", "Reduce only", "Status"].map((label) => ({ label })),
+        rows: keep(data.orders).map((o) => [
+          <MarketCell key="m" symbol={o.symbol} />,
+          <SideCell key="s" side={sideOf(o.side)} />,
+          fmtNum(Number(o.size) - Number(o.filledSize), 5),
+          <Time key="t">{utc(o.createdAt)}</Time>,
+          ORDER_TYPE[o.type],
+          o.limitPrice ? fmtNum(Number(o.limitPrice)) : "—",
+          o.triggerPrice ? fmtUsd(Number(o.triggerPrice)) : "—",
+          "—",
+          o.reduceOnly ? "Yes" : "No",
+          o.status === "PARTIALLY_FILLED" ? "Partial" : "Open",
+        ]),
+      };
+    case "Trade history":
+      return {
+        columns: [...["Market", "Side", "Size", "Time (UTC)", "Execution", "Fill price", "Trade value", "Fee", "Net P&L"].map((label) => ({ label })), { label: "Share", className: "text-right" }],
+        rows: keep(data.fills).map((f) => {
+          const net = Number(f.realizedPnl) - Number(f.fee);
+          return [
+            <MarketCell key="m" symbol={f.symbol} />,
+            <SideCell key="s" side={sideOf(f.side)} />,
+            fmtNum(Number(f.size), 5),
+            <Time key="t">{utc(f.createdAt)}</Time>,
+            typeOfOrder.get(f.orderId) ?? (f.liquidity === "MAKER" ? "Maker" : "Taker"),
+            fmtNum(Number(f.price)),
+            fmtUsd(Number(f.price) * Number(f.size)),
+            fmtUsd(Number(f.fee), 4),
+            <span key="p" className={net < 0 ? "text-trade-short" : "text-trade-long"}>
+              {fmtUsd(net)}
+            </span>,
+            <span key="sh" className="flex justify-end">
+              <button type="button" aria-label="Share trade" className="text-white/70 hover:text-white">
+                <Download className="h-[18px] w-[18px]" strokeWidth={1.5} />
+              </button>
+            </span>,
+          ];
+        }),
+      };
+    case "Order history":
+      return {
+        columns: ["Market", "Side", "Size", "Time (UTC)", "Type", "Price", "Trigger", "Reduce only", "Status"].map((label) => ({ label })),
+        rows: keep(data.history).map((o) => {
+          const status = o.status === "FILLED" ? "Filled" : o.status === "REJECTED" ? "Rejected" : o.status === "CANCELED" ? "Cancelled" : "Open";
+          const price = o.limitPrice ?? o.avgFillPrice;
+          return [
+            <MarketCell key="m" symbol={o.symbol} />,
+            <SideCell key="s" side={sideOf(o.side)} />,
+            fmtNum(Number(o.size), 5),
+            <Time key="t">{utc(o.createdAt)}</Time>,
+            ORDER_TYPE[o.type],
+            price ? fmtNum(Number(price)) : "—",
+            o.triggerPrice ? fmtUsd(Number(o.triggerPrice)) : "—",
+            o.reduceOnly ? "Yes" : "No",
+            <span key="st" className={status === "Rejected" ? "text-trade-short" : status === "Filled" ? "text-trade-long" : "text-white"}>
+              {status}
+            </span>,
+          ];
+        }),
+      };
+    case "Funding history":
+      return {
+        columns: ["Market", "Side", "Size", "Time (UTC)", "Funding rate", "Payment"].map((label) => ({ label })),
+        rows: keep(data.funding).map((f) => {
+          const pay = Number(f.amount ?? 0);
+          return [
+            <MarketCell key="m" symbol={f.symbol} />,
+            <SideCell key="s" side={f.side === "LONG" ? "Long" : "Short"} />,
+            fmtNum(Number(f.size), 5),
+            <Time key="t">{utc(f.time)}</Time>,
+            // Backend stores the hourly rate as a fraction; the table shows percent.
+            `${(Number(f.rate ?? 0) * 100).toFixed(4)}%`,
+            <span key="p" className={pay < 0 ? "text-trade-short" : "text-trade-long"}>
+              {fmtUsd(pay, 4)}
+            </span>,
+          ];
+        }),
+      };
+  }
+}
 
 function tableFor(tab: PositionTab): { columns: Column[]; rows: ReactNode[][] } {
   switch (tab) {
@@ -107,11 +233,38 @@ function tableFor(tab: PositionTab): { columns: Column[]; rows: ReactNode[][] } 
 }
 
 /** Figma bottom panel: five tabs, market filter, expand; each tab is a table with its own empty state. */
-export function PositionsPanel() {
+export function PositionsPanel({ account, market: current, data = null }: { account?: TerminalAccount | LiveAccount; market?: Market; data?: PanelData | null }) {
   const [tab, setTab] = useState<PositionTab>("Active position");
   const [currentOnly, setCurrentOnly] = useState(true);
   const [expanded, setExpanded] = useState(false);
-  const { columns, rows } = tableFor(tab);
+  const [closing, setClosing] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const liveAccount = account && isLive(account) ? account : null;
+  const onClose = async (sym: string) => {
+    if (!liveAccount) return;
+    setClosing(sym);
+    setNotice(null);
+    try {
+      await closePosition(liveAccount.id, sym);
+      data?.refresh();
+    } catch (e) {
+      setNotice(errorText(e));
+    } finally {
+      setClosing(null);
+    }
+  };
+  const onCancelAll = async () => {
+    if (!liveAccount) return;
+    setNotice(null);
+    try {
+      await cancelAllOrders(liveAccount.id);
+      data?.refresh();
+    } catch (e) {
+      setNotice(errorText(e));
+    }
+  };
+  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly && tab !== "Active position" ? (current?.symbol ?? null) : null, closing, onClose: (sym) => void onClose(sym) }) : tableFor(tab);
+  const hasOpenOrders = data ? data.orders.length > 0 : openOrders.length > 0;
   const [emptyTitle, emptyText] = EMPTY[tab];
   const grid = { gridTemplateColumns: `repeat(${columns.length}, minmax(max-content, 1fr))` };
 
@@ -137,10 +290,9 @@ export function PositionsPanel() {
         </div>
         <div className="hidden shrink-0 items-center gap-[16px] pr-[13px] md:flex">
           <Checkbox checked={currentOnly} onChange={setCurrentOnly} label="Current market only" size="text-[10px]" />
-          <span className="whitespace-nowrap text-[10px] text-white/50">{tab === "Active position" ? "All markets · selected account" : "BTC / USD"}</span>
-          {tab === "Open orders" && openOrders.length > 0 && (
-            // TODO(backend): cancel all open orders on the selected account.
-            <button type="button" className="text-[10px] text-trade-short">
+          <span className="whitespace-nowrap text-[10px] text-white/50">{tab === "Active position" ? "All markets · selected account" : `${current?.symbol ?? "BTC"} / USD`}</span>
+          {tab === "Open orders" && hasOpenOrders && (
+            <button type="button" onClick={() => void onCancelAll()} className="text-[10px] text-trade-short">
               Cancel all
             </button>
           )}
@@ -149,6 +301,12 @@ export function PositionsPanel() {
           </button>
         </div>
       </div>
+
+      {notice && (
+        <p role="alert" className="px-[21px] py-[8px] text-[12px] text-trade-short">
+          {notice}
+        </p>
+      )}
 
       {/* One grid for header + rows so columns size to their widest cell and stay aligned; wide tables scroll sideways. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
