@@ -10,20 +10,24 @@ import { OnboardingCard } from "../OnboardingCard";
 import { FieldError } from "../Field";
 import { OtpInput } from "../OtpInput";
 
-const RESEND_COOLDOWN = 30;
+// Matches the backend resend cooldown.
+const RESEND_COOLDOWN = 60;
 
 type Props = {
-  onSubmit: (values: CodeValues) => void;
+  onSubmit: (values: CodeValues) => void | Promise<void>;
   onResend: () => void;
   onBack: () => void;
+  /** Wrong / expired code, too many attempts... Clears the boxes so the user can retype. */
+  serverError?: string;
 };
 
 /** No Continue button in the design: the step submits once all 6 digits are in. */
-export function EmailCodeStep({ onSubmit, onResend, onBack }: Props) {
+export function EmailCodeStep({ onSubmit, onResend, onBack, serverError }: Props) {
   const {
     control,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<CodeValues>({ resolver: zodResolver(codeSchema), defaultValues: { code: "" } });
 
@@ -32,7 +36,12 @@ export function EmailCodeStep({ onSubmit, onResend, onBack }: Props) {
     if (code.length === OTP_LENGTH) void handleSubmit(onSubmit)();
   }, [code, handleSubmit, onSubmit]);
 
-  const [cooldown, setCooldown] = useState(0);
+  useEffect(() => {
+    if (serverError) setValue("code", "");
+  }, [serverError, setValue]);
+
+  // The code was just sent, so the first resend waits a full cooldown.
+  const [cooldown, setCooldown] = useState(RESEND_COOLDOWN);
   useEffect(() => {
     if (cooldown <= 0) return;
     const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
@@ -64,7 +73,7 @@ export function EmailCodeStep({ onSubmit, onResend, onBack }: Props) {
             />
           )}
         />
-        <FieldError id="code-error" message={errors.code?.message} />
+        <FieldError id="code-error" message={errors.code?.message ?? serverError} />
         <button type="submit" className="sr-only">
           Verify code
         </button>

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useRequireSignIn } from "@/components/trader-dashboard/traderApi";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 
 /** Sidebar (256px, drawer below lg) + content column (36px / 38px gutters at 1440). */
 export function DashboardShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  useRequireSignIn();
 
   return (
     <div className="relative flex min-h-screen bg-ink">

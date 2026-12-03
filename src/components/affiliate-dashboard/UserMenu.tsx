@@ -3,15 +3,21 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Check, Link2, User } from "lucide-react";
+import { Check, Link2, LogOut, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AFFILIATE_PROFILE, currentUser } from "./data";
 
 const item =
   "flex h-[40px] w-full items-center gap-[8px] border-t-[0.7px] border-white/[0.06] px-[12px] text-left text-[12px] leading-normal sm:h-[44px] sm:px-[14px] sm:text-[13px] text-white/50 outline-none transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:bg-white/[0.06] focus-visible:text-white";
 
-/** Topbar avatar button + account dropdown (header, My Profile, Copy referral link). */
-export function UserMenu() {
+type MenuUser = { name: string; avatar: string; subtitle: string };
+
+/**
+ * Topbar avatar button + account dropdown (header, My Profile, Copy referral link).
+ * The trader dashboard passes the signed-in `user` and `onSignOut`; the affiliate dashboard still uses its mock user.
+ */
+export function UserMenu({ user, onSignOut }: { user?: MenuUser; onSignOut?: () => void } = {}) {
+  const shown = user ?? { name: currentUser.name, avatar: currentUser.avatar, subtitle: currentUser.levelLabel };
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -80,9 +86,9 @@ export function UserMenu() {
         )}
       >
         <span className="relative h-[29px] w-[29px] overflow-hidden rounded-full border-[0.57px] border-white/[0.06] bg-white/[0.06]">
-          <Image src={currentUser.avatar} alt="" fill sizes="116px" className="object-cover" />
+          <Image src={shown.avatar} alt="" fill sizes="116px" className="object-cover" />
         </span>
-        <span className="hidden sm:inline">{currentUser.name}</span>
+        <span className="hidden sm:inline">{shown.name}</span>
         <span className="sr-only sm:hidden">Account menu</span>
       </button>
 
@@ -98,11 +104,11 @@ export function UserMenu() {
         <div className="flex items-center gap-[8px] bg-white/[0.03] px-[12px] py-[10px] sm:gap-[10px] sm:px-[14px] sm:py-[12px]">
           <span className="relative h-[30px] w-[30px] shrink-0 sm:h-[38px] sm:w-[38px] overflow-hidden rounded-full border-[0.57px] border-white/[0.13]">
             {/* eager: the menu starts hidden, so a lazy image would pop in after opening */}
-            <Image src={currentUser.avatar} alt="" fill sizes="152px" loading="eager" className="object-cover" />
+            <Image src={shown.avatar} alt="" fill sizes="152px" loading="eager" className="object-cover" />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-[14px] leading-[1.2] text-white sm:text-[16px]">{currentUser.name}</p>
-            <p className="mt-[2px] text-[10px] leading-normal text-white/50 sm:text-[11px]">{currentUser.levelLabel}</p>
+            <p className="truncate text-[14px] leading-[1.2] text-white sm:text-[16px]">{shown.name}</p>
+            <p className="mt-[2px] text-[10px] leading-normal text-white/50 sm:text-[11px]">{shown.subtitle}</p>
           </div>
         </div>
 
@@ -118,6 +124,12 @@ export function UserMenu() {
           )}
           <span className={cn(copied && "text-[#47a847]")}>{copied ? "Copied" : "Copy referral link"}</span>
         </button>
+        {onSignOut && (
+          <button type="button" role="menuitem" onClick={onSignOut} className={item}>
+            <LogOut aria-hidden className="h-[15px] w-[15px]" />
+            Sign out
+          </button>
+        )}
         <span role="status" className="sr-only">
           {copied ? "Referral link copied" : ""}
         </span>

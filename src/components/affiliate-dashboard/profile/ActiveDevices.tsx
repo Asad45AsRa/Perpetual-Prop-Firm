@@ -1,23 +1,29 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Monitor } from "lucide-react";
-import { activeDevices } from "../data";
+import { api } from "@/lib/api";
+import { useSignOut } from "@/components/trader-dashboard/traderApi";
 import { ConfirmActions, Modal } from "../Modal";
 import { StatusChip } from "../Panel";
 
 type Dialog = "all" | "this" | null;
 
+type Session = { id: string; device: string; lastActiveAt: string; current: boolean };
+
+const lastActive = (iso: string) =>
+  `Last active ${new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+
 export function ActiveDevices() {
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [notice, setNotice] = useState("");
   const close = () => setDialog(null);
+  const signOut = useSignOut();
+  // Signed-in devices of this account (GET /auth/sessions), most recent first.
+  const { data: sessions = [], isLoading } = useQuery({ queryKey: ["sessions"], queryFn: () => api<Session[]>("/auth/sessions") });
 
-  // TODO(backend): call the sign-out endpoints, then clear the session and redirect to login.
-  const confirm = () => {
-    setNotice(dialog === "all" ? "Signed out of all devices." : "Signed out of this device.");
-    close();
-  };
+  // Both end this browser's session too, so they go back to sign-in.
+  const confirm = () => signOut(dialog === "all" ? "/auth/logout-all" : "/auth/logout");
 
   return (
     <div className="border-t-[0.7px] border-white/[0.13] px-[16px] pb-[20px] pt-[18px]">
@@ -40,17 +46,20 @@ export function ActiveDevices() {
       </div>
 
       <ul className="mt-[16px] flex flex-col gap-[10px]">
-        {activeDevices.map((d) => (
+        {sessions.map((d) => (
           <li key={d.id} className="flex items-center gap-[12px]">
             <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center border-[0.57px] border-white/[0.06] bg-white/[0.06]">
               <Monitor aria-hidden className="h-[16px] w-[16px] text-white/70" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-[13px] leading-[1.3] text-white">{d.label}</p>
-              <StatusChip className="mt-[4px] py-[2px] text-[11px] leading-normal">{d.lastActive}</StatusChip>
+              <p className="truncate text-[13px] leading-[1.3] text-white">{d.device}</p>
+              <StatusChip tone={d.current ? "green" : "muted"} className="mt-[4px] py-[2px] text-[11px] leading-normal">
+                {d.current ? "This device" : lastActive(d.lastActiveAt)}
+              </StatusChip>
             </div>
           </li>
         ))}
+        {isLoading && <li className="text-[12px] text-white/50">Loading devices…</li>}
       </ul>
 
       <button
@@ -60,9 +69,6 @@ export function ActiveDevices() {
       >
         Sign out of this device
       </button>
-      <p role="status" className="mt-[8px] min-h-[16px] text-center text-[12px] text-white/50">
-        {notice}
-      </p>
 
       <Modal
         open={dialog === "all"}

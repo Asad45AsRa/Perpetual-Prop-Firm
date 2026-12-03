@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { env } from "@/lib/env";
 import type { TerminalAccount } from "./data";
@@ -69,7 +69,7 @@ export type ApiOrder = {
   id: string;
   symbol: string;
   side: "BUY" | "SELL";
-  type: "MARKET" | "LIMIT" | "STOP_MARKET" | "TAKE_PROFIT" | "STOP_LOSS";
+  type: "MARKET" | "LIMIT" | "STOP_MARKET" | "STOP_LIMIT" | "TAKE_PROFIT" | "STOP_LOSS";
   status: "NEW" | "PARTIALLY_FILLED" | "FILLED" | "CANCELED" | "REJECTED";
   size: string;
   filledSize: string;
@@ -155,6 +155,14 @@ export type LiveAccount = TerminalAccount & {
   breachType: string | null;
   statusReason: string | null;
   riskLevel: string | null;
+  /** Account summary: room left before each limit, the limits as % of the account, profit still to go, margin split. */
+  dailyLossRoom: number;
+  dailyLossRatePct: number;
+  maxDdRoom: number;
+  maxDdRatePct: number;
+  profitRemaining: number;
+  marginUsed: number;
+  reservedMargin: number;
 };
 
 export const isLive = (a: TerminalAccount | LiveAccount): a is LiveAccount => (a as LiveAccount).live === true;
@@ -204,18 +212,36 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     breachType: risk?.breach?.type ?? null,
     statusReason: risk?.statusReason ?? null,
     riskLevel: risk?.usage.level ?? null,
+    dailyLossRoom: n(risk?.dailyLoss.room),
+    dailyLossRatePct: n(risk?.dailyLoss.ratePct),
+    maxDdRoom: n(risk?.staticDrawdown.room),
+    maxDdRatePct: n(risk?.staticDrawdown.ratePct),
+    profitRemaining: n(risk?.profitTarget.remaining),
+    marginUsed: n(overview?.marginUsed ?? risk?.margin?.used),
+    reservedMargin: n(overview?.reservedMargin ?? risk?.margin?.reserved),
   };
 }
 
 /* ---------------- Account list ---------------- */
 
 export function useTradingAccounts() {
+  const queryClient = useQueryClient();
+  const asked = useRef(false);
   const q = useQuery({
     queryKey: ["trading", "accounts"],
     queryFn: () => api<ApiAccount[]>("/trading/accounts"),
     staleTime: 30_000,
     retry: (count, err) => (err as { status?: number }).status !== 401 && count < 1,
   });
+  // Signed in with no account yet: ask the backend once for the free $100K test challenge
+  // (POST /payments/test-challenge; refused in production, where the list just stays empty).
+  useEffect(() => {
+    if (!q.data || q.data.length > 0 || asked.current) return;
+    asked.current = true;
+    api("/payments/test-challenge", { method: "POST" })
+      .then(() => queryClient.invalidateQueries({ queryKey: ["trading", "accounts"] }))
+      .catch(() => {});
+  }, [q.data, queryClient]);
   const status: "loading" | "ready" | "unauthorized" | "error" = q.isPending ? "loading" : q.isError ? ((q.error as ApiError).status === 401 ? "unauthorized" : "error") : "ready";
   return { metas: q.data ?? [], status };
 }
@@ -409,7 +435,8 @@ export type OrderPreview = {
 export type PreviewBody = {
   symbol: string;
   side: "BUY" | "SELL";
-  type: "MARKET" | "LIMIT";
+  type: "MARKET" | "LIMIT" | "STOP_MARKET" | "STOP_LIMIT";
+  triggerPrice?: string;
   /** Send ONE of size / notionalUsd / marginUsd (the backend refuses more than one). */
   size?: string;
   notionalUsd?: string;
@@ -451,7 +478,7 @@ export const LIMIT_EXPIRIES: readonly LimitExpiry[] = ["GTC", "5m", "1h", "24h",
 export type PlaceOrderBody = {
   symbol: string;
   side: "BUY" | "SELL";
-  type: "MARKET" | "LIMIT" | "STOP_MARKET" | "TAKE_PROFIT" | "STOP_LOSS";
+  type: "MARKET" | "LIMIT" | "STOP_MARKET" | "STOP_LIMIT" | "TAKE_PROFIT" | "STOP_LOSS";
   size?: string;
   closePosition?: boolean;
   limitPrice?: string;

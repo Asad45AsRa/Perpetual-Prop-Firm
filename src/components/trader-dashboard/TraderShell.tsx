@@ -1,24 +1,46 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { formatUsd } from "@/components/affiliate-dashboard/data";
 import { Notifications } from "@/components/affiliate-dashboard/Notifications";
 import { UserMenu } from "@/components/affiliate-dashboard/UserMenu";
-import { TRADER_BASE, TRADER_PAGE_HEADERS, trader } from "./data";
+import { TRADER_BASE, TRADER_PAGE_HEADERS } from "./data";
+import { DEFAULT_AVATAR, displayName, useLifetimePayouts, useMe, useRequireSignIn, useSignOut } from "./traderApi";
 import { TraderSidebar } from "./TraderSidebar";
 
 /** Figma: lifetime payouts pill left of the bell (hidden on phones to keep the header on one line). Also used by the terminal. */
 export function LifetimePayoutsPill() {
+  const { data: total } = useLifetimePayouts();
   return (
     <div className="hidden h-[41px] items-center gap-[9px] border-[0.57px] border-white/[0.13] bg-white/[0.03] pl-[5px] pr-[10px] md:flex">
       {/* Figma tile: gold-tinted 32px box with a gold-gradient wallet */}
       <Image src="/images/trader-dashboard/lifetime-payouts.svg" alt="" width={32} height={32} unoptimized className="h-[32px] w-[32px]" />
-      <span className="whitespace-nowrap text-[15px] leading-none text-white">{formatUsd(trader.lifetimePayouts)}</span>
+      <span className="whitespace-nowrap text-[15px] leading-none text-white">{formatUsd(total ?? 0)}</span>
       <span className="whitespace-nowrap pt-[2px] text-[12px] leading-none text-white/60">Lifetime Payouts</span>
     </div>
+  );
+}
+
+/** User menu for the signed-in trader (dashboard + terminal): real name / avatar, Sign out. */
+export function SignedInUserMenu() {
+  const { data: me, isError } = useMe();
+  const signOut = useSignOut();
+  if (isError)
+    return (
+      <Link href="/login" className="flex h-[41px] items-center border-[0.57px] border-white/[0.13] bg-white/[0.03] px-[14px] text-[14px] text-white hover:bg-white/[0.06]">
+        Sign in
+      </Link>
+    );
+  if (!me) return null;
+  return (
+    <UserMenu
+      user={{ name: displayName(me.user), avatar: me.user.avatar ?? DEFAULT_AVATAR, subtitle: me.user.email }}
+      onSignOut={() => signOut()}
+    />
   );
 }
 
@@ -46,7 +68,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
       <div className="flex shrink-0 items-center gap-[9px]">
         <LifetimePayoutsPill />
         <Notifications />
-        <UserMenu />
+        <SignedInUserMenu />
       </div>
     </header>
   );
@@ -55,6 +77,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
 /** Sidebar (256px, drawer below lg) + content column; same frame and fixed background glow as the affiliate dashboard. */
 export function TraderShell({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  useRequireSignIn();
 
   return (
     <div className="relative flex min-h-screen bg-ink">

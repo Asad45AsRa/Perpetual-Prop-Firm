@@ -11,10 +11,11 @@ import { GoldButton } from "../GoldButton";
 import { FieldError } from "../Field";
 
 type Props = {
-  onSubmit: (values: AvatarValues) => void;
+  onSubmit: (values: AvatarValues) => void | Promise<void>;
+  serverError?: string;
 };
 
-export function AvatarStep({ onSubmit }: Props) {
+export function AvatarStep({ onSubmit, serverError }: Props) {
   const {
     control,
     handleSubmit,
@@ -79,7 +80,7 @@ export function AvatarStep({ onSubmit }: Props) {
             </div>
           )}
         />
-        <FieldError id="avatar-error" message={errors.avatar?.message} />
+        <FieldError id="avatar-error" message={errors.avatar?.message ?? serverError} />
 
         <GoldButton type="submit" className="mt-[25px]" disabled={isSubmitting}>
           Continue

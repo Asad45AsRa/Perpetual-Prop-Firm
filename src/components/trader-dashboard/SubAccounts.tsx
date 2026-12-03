@@ -4,9 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, Plus } from "lucide-react";
+import { useQueries } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { formatUsd } from "@/components/affiliate-dashboard/data";
 import { Panel, PanelTitle, tabChip } from "@/components/affiliate-dashboard/Panel";
-import { accountTotals, subAccounts, TRADER_BASE, type AccountStage, type Gauge, type SubAccount } from "./data";
+import { TRADER_BASE, type AccountStage, type Gauge } from "./data";
+import { isActiveAccount, useAccountRisk, useAccounts, type AccountRisk, type TradingAccount } from "./traderApi";
 
 const TOTAL_ICONS = {
   allocation: "/images/trader-dashboard/total-allocation.svg",
@@ -47,23 +51,42 @@ function Ring({ gauge }: { gauge: Gauge }) {
   );
 }
 
-function AccountRow({ a }: { a: SubAccount }) {
+const stageOf = (a: TradingAccount): AccountStage =>
+  a.status === "BREACHED" || a.status === "CLOSURE_PENDING" ? "Breached" : a.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase";
+
+const usd = (n: number) => formatUsd(Math.round(n));
+const sizeLabel = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}K` : usd(n));
+
+function AccountRow({ a }: { a: TradingAccount }) {
+  const { data: risk } = useAccountRisk(a.id);
+  const stage = stageOf(a);
+  const pct = (v?: string) => Math.round(Number(v ?? 0));
+  const gauges: Gauge[] = [
+    { label: "Daily DD", value: pct(risk?.usage.dailyUsedPct) },
+    { label: "Max DD", value: pct(risk?.usage.staticUsedPct) },
+    ...(risk?.profitTarget.enabled ? [{ label: "Profit Target", value: pct(risk.profitTarget.progressPct) }] : []),
+  ];
   return (
     <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
       <div className="min-w-0">
-        <p className="text-[14px] leading-[1.3] text-white">{a.name}</p>
-        <p className="mt-[2px] text-[11px] leading-[1.3] text-white/40">{a.details}</p>
-        <span className={cn("mt-[6px] inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP[a.stage])}>{a.stage}</span>
+        {/* The backend has no account number yet: plan + short id keep rows apart. */}
+        <p className="text-[14px] leading-[1.3] text-white">
+          {a.plan.name} <span className="text-white/40">#{a.id.slice(0, 6).toUpperCase()}</span>
+        </p>
+        <p className="mt-[2px] text-[11px] leading-[1.3] text-white/40">
+          {sizeLabel(Number(a.startingBalance))} · Balance {usd(Number(a.balance))}
+        </p>
+        <span className={cn("mt-[6px] inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP[stage])}>{stage}</span>
       </div>
       <div className="flex items-center gap-[12px]">
         <div className="flex flex-wrap items-center gap-[12px]">
-          {a.gauges.map((g) => (
+          {gauges.map((g) => (
             <Ring key={g.label} gauge={g} />
           ))}
         </div>
         <Link
           href="/terminal"
-          aria-label={`Open ${a.name} in the terminal`}
+          aria-label={`Open ${a.plan.name} in the terminal`}
           className="flex h-[30px] w-[30px] shrink-0 items-center justify-center border-[0.57px] border-white/[0.06] bg-white/[0.06] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
         >
           <ArrowUpRight aria-hidden className="h-[15px] w-[15px]" />
@@ -76,9 +99,24 @@ function AccountRow({ a }: { a: SubAccount }) {
 /** Figma "Sub Accounts": Active/Inactive tabs, 4 totals, account rows with drawdown/target rings, Start New Challenge. */
 export function SubAccounts() {
   const [tab, setTab] = useState<"Active" | "Inactive">("Active");
-  const active = subAccounts.filter((a) => a.active);
-  const funded = active.filter((a) => a.stage === "Funded Stage").length;
-  const shown = subAccounts.filter((a) => a.active === (tab === "Active"));
+  const { data: accounts = [], isLoading, isError } = useAccounts();
+  const active = accounts.filter(isActiveAccount);
+  const funded = active.filter((a) => a.stage === "FUNDED");
+  const shown = accounts.filter((a) => isActiveAccount(a) === (tab === "Active"));
+
+  // Same queries as the rows (shared cache): today's PnL = equity - day-start balance, summed.
+  const risks = useQueries({
+    queries: active.map((a) => ({ queryKey: ["trading", "risk", a.id], queryFn: () => api<AccountRisk>(`/trading/accounts/${a.id}/risk`), refetchInterval: 15_000 })),
+  });
+  const dailyPnl = risks.reduce((s, r) => s + (r.data ? Number(r.data.equity) - Number(r.data.dailyLoss.dayStartBalance) : 0), 0);
+  const sum = (list: TradingAccount[]) => list.reduce((s, a) => s + Number(a.startingBalance), 0);
+  const totals = [
+    { label: "Allocation", value: usd(sum(active)), icon: "allocation" },
+    { label: "Funded", value: usd(sum(funded)), icon: "funded" },
+    { label: "Daily PnL", value: usd(dailyPnl), icon: "daily" },
+    // shortcut: the funding cap is a product rule the backend doesn't expose yet.
+    { label: "Max Funding", value: "—", icon: "max" },
+  ] as const;
 
   return (
     <Panel className="px-[16px] pb-[16px] pt-[16.7px]">
@@ -86,7 +124,7 @@ export function SubAccounts() {
         <div>
           <PanelTitle>Sub Accounts</PanelTitle>
           <p className="mt-[2px] text-[12px] leading-[1.3] text-white/50">
-            {active.length} Active · {funded} Funded · {active.length - funded} Evaluation
+            {active.length} Active · {funded.length} Funded · {active.length - funded.length} Evaluation
           </p>
         </div>
         <div role="tablist" aria-label="Account status" className="flex gap-[9px]">
@@ -99,7 +137,7 @@ export function SubAccounts() {
       </div>
 
       <dl className="mt-[16px] grid grid-cols-2 gap-[8px] sm:grid-cols-4">
-        {accountTotals.map(({ label, value, icon }) => {
+        {totals.map(({ label, value, icon }) => {
           return (
             <div key={label} className="flex items-center gap-[8px] border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[10px] py-[10px]">
               {/* Figma tile: gold-tinted 32px box with a gold-gradient glyph */}
@@ -117,7 +155,17 @@ export function SubAccounts() {
         {shown.map((a) => (
           <AccountRow key={a.id} a={a} />
         ))}
-        {shown.length === 0 && <li className="py-6 text-center text-[12px] text-white/50">No {tab.toLowerCase()} accounts.</li>}
+        {shown.length === 0 && (
+          <li className="py-6 text-center text-[12px] text-white/50">
+            {isLoading
+              ? "Loading accounts…"
+              : isError
+                ? "Couldn't load your accounts. Please refresh."
+                : tab === "Active" && accounts.length === 0
+                  ? "No accounts yet. Start a challenge to get your first trading account."
+                  : `No ${tab.toLowerCase()} accounts.`}
+          </li>
+        )}
       </ul>
 
       <Link

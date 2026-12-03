@@ -7,21 +7,23 @@ import { ASSET_DIR } from "../constants";
 import { welcomeSchema, type WelcomeValues } from "../schemas";
 import { OnboardingCard } from "../OnboardingCard";
 import { GoldButton } from "../GoldButton";
-import { TextField } from "../Field";
+import { FieldError, TextField } from "../Field";
 
 const PERKS = ["Sign up with your email and username", "No verification calls required"];
 
 type Props = {
   defaultValues?: Partial<WelcomeValues>;
-  onSubmit: (values: WelcomeValues) => void;
+  onSubmit: (values: WelcomeValues) => void | Promise<void>;
   onGoogle: () => void;
+  /** Message from the backend (e.g. too many requests). */
+  serverError?: string;
 };
 
-export function WelcomeStep({ defaultValues, onSubmit, onGoogle }: Props) {
+export function WelcomeStep({ defaultValues, onSubmit, onGoogle, serverError }: Props) {
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<WelcomeValues>({
     resolver: zodResolver(welcomeSchema),
     defaultValues: { email: "", referral: "", ...defaultValues },
@@ -50,8 +52,9 @@ export function WelcomeStep({ defaultValues, onSubmit, onGoogle }: Props) {
           />
         </div>
 
-        <GoldButton type="submit" className="mt-[32px]">
-          Continue
+        <FieldError id="welcome-error" message={serverError} />
+        <GoldButton type="submit" className="mt-[32px]" disabled={isSubmitting}>
+          {isSubmitting ? "Sending code…" : "Continue"}
         </GoldButton>
         <GoldButton variant="white" onClick={onGoogle} className="mt-[16px]">
           <Image src={`${ASSET_DIR}/google.svg`} alt="" width={16} height={16} unoptimized className="h-4 w-4" />

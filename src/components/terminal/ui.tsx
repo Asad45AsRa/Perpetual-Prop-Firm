@@ -170,3 +170,24 @@ export function MarketIcon({ symbol, icon, size }: { symbol: string; icon?: stri
     </span>
   );
 }
+
+/** On / off switch (TP / SL, Reduce only): gold track when on. */
+export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <label className="flex cursor-pointer select-none items-center gap-[8px] text-[12px] text-white">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "relative h-[18px] w-[32px] shrink-0 rounded-full border-[0.7px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-accent",
+          checked ? "border-gold-accent bg-gold-accent" : "border-white/[0.13] bg-white/[0.06]",
+        )}
+      >
+        <span aria-hidden className={cn("absolute top-[2px] h-[12px] w-[12px] rounded-full transition-[left] duration-150", checked ? "left-[16px] bg-white" : "left-[2px] bg-white/60")} />
+      </button>
+      {label}
+    </label>
+  );
+}

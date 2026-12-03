@@ -46,7 +46,7 @@ const EMPTY: Record<PositionTab, [string, string]> = {
 export type PanelData = { positions: ApiPosition[]; orders: ApiOrder[]; fills: ApiFill[]; history: ApiOrder[]; funding: ApiFunding[]; refresh: () => void };
 
 const utc = (iso: string) => iso.slice(0, 16).replace("T", " ");
-const ORDER_TYPE: Record<ApiOrder["type"], string> = { MARKET: "Market", LIMIT: "Limit", STOP_MARKET: "Stop market", TAKE_PROFIT: "Take profit", STOP_LOSS: "Stop loss" };
+const ORDER_TYPE: Record<ApiOrder["type"], string> = { MARKET: "Market", LIMIT: "Limit", STOP_MARKET: "Stop market", STOP_LIMIT: "Stop limit", TAKE_PROFIT: "Take profit", STOP_LOSS: "Stop loss" };
 const sideOf = (s: "BUY" | "SELL"): Side => (s === "BUY" ? "Buy" : "Sell");
 
 type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; canceling: string | null; onCancel: (orderId: string) => void };

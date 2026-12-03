@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { currentUser } from "../data";
+import { useMe } from "@/components/trader-dashboard/traderApi";
 import { StatusChip } from "../Panel";
 
 /**
@@ -10,14 +12,25 @@ import { StatusChip } from "../Panel";
  * avatar from other partners on the public leaderboard; their own dashboard is unaffected.
  */
 export function ProfileVisibility() {
-  const [isPublic, setIsPublic] = useState(currentUser.leaderboardPublic);
+  const queryClient = useQueryClient();
+  const { data: me } = useMe();
+  // Local value while a save is in flight; otherwise whatever the backend says.
+  const [pending, setPending] = useState<boolean | null>(null);
+  const isPublic = pending ?? me?.user.leaderboardPublic ?? true;
   const [notice, setNotice] = useState("");
 
-  const toggle = () => {
+  const toggle = async () => {
     const next = !isPublic;
-    // TODO(backend): PATCH { leaderboardPublic: next } on the affiliate profile.
-    setIsPublic(next);
-    setNotice(next ? "Your profile is now visible on the leaderboard." : "Your profile is now hidden from the leaderboard.");
+    setPending(next);
+    try {
+      await api("/auth/profile", { method: "PATCH", body: { leaderboardPublic: next } });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+      setNotice(next ? "Your profile is now visible on the leaderboard." : "Your profile is now hidden from the leaderboard.");
+    } catch {
+      setNotice("Couldn't save the change. Please try again.");
+    } finally {
+      setPending(null);
+    }
   };
 
   return (

@@ -5,18 +5,19 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { usernameSchema, type UsernameValues } from "../schemas";
 import { OnboardingCard } from "../OnboardingCard";
 import { GoldButton } from "../GoldButton";
-import { TextField } from "../Field";
+import { FieldError, TextField } from "../Field";
 
 type Props = {
   defaultValue?: string;
-  onSubmit: (values: UsernameValues) => void;
+  onSubmit: (values: UsernameValues) => void | Promise<void>;
+  serverError?: string;
 };
 
-export function UsernameStep({ defaultValue = "", onSubmit }: Props) {
+export function UsernameStep({ defaultValue = "", onSubmit, serverError }: Props) {
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<UsernameValues>({
     resolver: zodResolver(usernameSchema),
     defaultValues: { username: defaultValue },
@@ -35,7 +36,8 @@ export function UsernameStep({ defaultValue = "", onSubmit }: Props) {
           error={errors.username?.message}
           {...register("username")}
         />
-        <GoldButton type="submit" className="mt-[32px]">
+        <FieldError id="username-server-error" message={serverError} />
+        <GoldButton type="submit" className="mt-[32px]" disabled={isSubmitting}>
           Continue
         </GoldButton>
       </form>

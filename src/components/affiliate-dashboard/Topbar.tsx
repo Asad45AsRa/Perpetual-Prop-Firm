@@ -3,8 +3,8 @@
 import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { AFFILIATE_BASE, PAGE_HEADERS } from "./data";
+import { SignedInUserMenu } from "@/components/trader-dashboard/TraderShell";
 import { Notifications } from "./Notifications";
-import { UserMenu } from "./UserMenu";
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const pathname = usePathname();
@@ -31,7 +31,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
 
       <div className="flex shrink-0 items-center gap-[9px]">
         <Notifications />
-        <UserMenu />
+        <SignedInUserMenu />
       </div>
     </header>
   );

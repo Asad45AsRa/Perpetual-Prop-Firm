@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -9,8 +10,9 @@ import { AVATARS } from "@/components/affiliate-join/constants";
 import { FieldError } from "@/components/affiliate-join/Field";
 import { GoldButton } from "@/components/affiliate-join/GoldButton";
 import { avatarSchema, usernameSchema } from "@/components/affiliate-join/schemas";
+import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { currentUser } from "../data";
+import { useMe } from "@/components/trader-dashboard/traderApi";
 
 const profileSchema = usernameSchema.merge(avatarSchema);
 type ProfileValues = z.infer<typeof profileSchema>;
@@ -22,6 +24,9 @@ const hint = "mt-[8px] text-[12px] leading-[1.4] text-white/30";
 
 export function ProfileForm() {
   const [saved, setSaved] = useState(false);
+  const [serverError, setServerError] = useState<string>();
+  const queryClient = useQueryClient();
+  const { data: me } = useMe();
   const {
     register,
     control,
@@ -30,14 +35,24 @@ export function ProfileForm() {
     reset,
   } = useForm<ProfileValues>({
     resolver: zodResolver(profileSchema),
-    // TODO(backend): load from the affiliate profile API; Figma shows the 10th avatar selected.
-    defaultValues: { username: currentUser.name, avatar: AVATARS[9] },
+    defaultValues: { username: "", avatar: AVATARS[0] },
   });
 
+  // Fill the form once the signed-in user loads (GET /auth/me).
+  useEffect(() => {
+    if (me) reset({ username: me.user.username ?? "", avatar: me.user.avatar ?? AVATARS[0] });
+  }, [me, reset]);
+
   const onSubmit = async (values: ProfileValues) => {
-    // TODO(backend): PATCH the profile.
-    reset(values);
-    setSaved(true);
+    try {
+      setServerError(undefined);
+      await api("/auth/profile", { method: "PATCH", body: values });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+      reset(values);
+      setSaved(true);
+    } catch (e) {
+      setServerError(e instanceof ApiError ? e.message : "Couldn't save. Please try again.");
+    }
   };
 
   return (
@@ -55,7 +70,7 @@ export function ProfileForm() {
             className={cn(input, errors.username ? "border-red-500/60" : "border-white/[0.13]")}
             {...register("username")}
           />
-          <FieldError id="profile-username-error" message={errors.username?.message} />
+          <FieldError id="profile-username-error" message={errors.username?.message ?? serverError} />
           <p id="profile-username-hint" className={hint}>
             Your unique username, visible on your profile, certificates, and leaderboard.
           </p>
@@ -68,7 +83,7 @@ export function ProfileForm() {
           <input
             id="profile-email"
             type="email"
-            value={currentUser.email}
+            value={me?.user.email ?? ""}
             readOnly
             aria-describedby="profile-email-hint"
             className={cn(input, "cursor-not-allowed border-white/[0.13] text-white/70 focus:border-white/[0.13]")}
