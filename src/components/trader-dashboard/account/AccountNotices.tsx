@@ -47,6 +47,7 @@ function BreachReview({ accountId, risk }: { accountId: string; risk: ApiRisk })
       <p className="mt-[8px] text-[12px] leading-[1.4] text-white/70">
         Review {state.review.status === "OPEN" ? "requested, waiting for the risk team" : state.review.status === "APPROVED" ? "approved" : "rejected"} ({utc(state.review.requestedAt)} UTC).
         {state.review.resolutionNote ? ` Note: ${state.review.resolutionNote}` : ""}
+        {state.review.status === "APPROVED" ? " An approved review does not reinstate the account by itself: the account status above is the final word." : ""}
       </p>
     );
   }

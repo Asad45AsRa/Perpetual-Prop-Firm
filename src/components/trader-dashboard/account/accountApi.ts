@@ -1,12 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import {
   useAccountStream,
   usePerformance,
   useRisk,
+  useTradeHistory,
   useTradingAccounts,
   type ApiAccount,
   type ApiFill,
@@ -14,6 +13,8 @@ import {
   type ApiPerformance,
   type ApiPosition,
   type ApiRisk,
+  type ApiTrade,
+  type ApiTradeHistory,
 } from "@/components/terminal/tradingApi";
 import type { SubAccount } from "../data";
 import type { ClosedTrade, Position } from "./data";
@@ -22,11 +23,10 @@ import type { ClosedTrade, Position } from "./data";
  * Live data for the Account Dashboard (Equity & Live Positions / Stats & Discipline / Trade Log).
  * Everything comes from the backend risk and trading engine, nothing is calculated again here:
  *   GET /trading/accounts                       account list
- *   WS  /ws/account                             balance, equity, positions (live marks)
- *   GET /trading/accounts/:id/risk              daily loss, max drawdown, profit target, breach
- *   GET /trading/accounts/:id/performance       win rate, profit factor, streaks, daily net result
- *   GET /trading/accounts/:id/fills             latest 50 fills (trade log, market mix, long / short split)
- *   GET /trading/accounts/:id/funding           funding paid / received
+ *   WS  /ws/account                             balance, equity, positions (live marks, epoch open time)
+ *   GET /trading/accounts/:id/risk              daily loss, max drawdown, profit target (official + projected), breach
+ *   GET /trading/accounts/:id/performance       win rate, profit factor, streaks, daily net trading result
+ *   GET /trading/accounts/:id/trades            every closed trade (open time, duration, fees, funding), ledger balance per day, totals
  * When nobody is signed in (or there is no account yet) the dashboard keeps its demo numbers, like the terminal.
  */
 
@@ -35,8 +35,8 @@ export type LiveAccountData = {
   overview: ApiOverview | null;
   risk: ApiRisk | null;
   perf: ApiPerformance | null;
+  history: ApiTradeHistory | null;
   fills: ApiFill[];
-  funding: number;
 };
 
 const n = (v: unknown, fallback = 0) => {
@@ -63,18 +63,6 @@ export function toSubAccount(m: ApiAccount, overview: ApiOverview | null): SubAc
   };
 }
 
-/** Funding paid / received on the account (negative = paid). */
-function useFundingTotal(accountId: string | null) {
-  const q = useQuery({
-    queryKey: ["trading", "funding-total", accountId],
-    queryFn: async () => (await api<{ payments: { amount: string | null }[] }>(`/trading/accounts/${accountId}/funding`)).payments.reduce((s, p) => s + n(p.amount), 0),
-    enabled: !!accountId,
-    refetchInterval: 60_000,
-    retry: false,
-  });
-  return q.data ?? 0;
-}
-
 /**
  * Accounts of the signed-in trader plus the live data of the selected one.
  * mode "demo": not signed in / no account / backend unreachable (the dashboard keeps its sample numbers).
@@ -88,7 +76,7 @@ export function useAccountDashboard() {
   const stream = useAccountStream(selectedId);
   const risk = useRisk(selectedId);
   const perf = usePerformance(selectedId);
-  const funding = useFundingTotal(selectedId);
+  const history = useTradeHistory(selectedId);
 
   const accounts = useMemo(
     () => (mode === "live" ? metas.map((m) => toSubAccount(m, m.id === selectedId ? stream.overview : null)) : []),
@@ -96,8 +84,16 @@ export function useAccountDashboard() {
   );
 
   const meta = metas.find((m) => m.id === selectedId) ?? null;
+  // Data of another account never shows: every query is keyed by the selected id, and a row of an old id is dropped
   const data: LiveAccountData | null = meta
-    ? { meta, overview: stream.overview, risk: risk.data ?? null, perf: perf.data ?? null, fills: stream.fills, funding }
+    ? {
+        meta,
+        overview: stream.overview && stream.overview.id === meta.id ? stream.overview : null,
+        risk: risk.data ?? null,
+        perf: perf.data?.accountId === meta.id ? perf.data : null,
+        history: history.data ?? null,
+        fills: stream.fills,
+      }
     : null;
 
   return { mode, accounts, selectedId, select: setPicked, data };
@@ -105,20 +101,33 @@ export function useAccountDashboard() {
 
 /* ---------------- Derived views ---------------- */
 
-export const isClose = (f: ApiFill) => n(f.realizedPnl) !== 0;
+/** "2026-12-05T14:00:12.000Z" -> "2026-12-05 14:00 UTC" style cell text (UTC, no seconds). */
+export const utcText = (iso: string) => iso.slice(0, 16).replace("T", " ");
 
-/** A closing SELL ends a long, a closing BUY ends a short (one net position per market). */
-const closedSide = (f: ApiFill): "Long" | "Short" => (f.side === "SELL" ? "Long" : "Short");
+/** 900 -> "15m", 3900 -> "1h 05m", 187200 -> "2d 4h". */
+export function durationText(sec: number) {
+  const m = Math.floor(sec / 60);
+  if (sec < 60) return `${Math.max(0, Math.round(sec))}s`;
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${String(m % 60).padStart(2, "0")}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
 
-const utc = (iso: string) => iso.slice(0, 16).replace("T", " ");
-
-/** Closed trades = fills that realized a profit or a loss. The backend does not store the open time of a position. */
-export function closedTrades(fills: ApiFill[]): ClosedTrade[] {
-  return fills.filter(isClose).map((f) => {
-    const gross = n(f.realizedPnl);
-    const fee = n(f.fee);
-    return { id: f.id, market: f.symbol, side: closedSide(f), opened: "—", closed: utc(f.createdAt), duration: "—", gross, fees: fee, funding: 0, net: gross - fee };
-  });
+/** Closed trades exactly as the backend rebuilt them. A missing open time stays "—" (never invented). */
+export function closedTrades(trades: ApiTrade[]): ClosedTrade[] {
+  return trades.map((t) => ({
+    id: t.id,
+    market: t.symbol,
+    side: t.side === "LONG" ? "Long" : "Short",
+    opened: t.openedAt ? utcText(t.openedAt) : "—",
+    closed: utcText(t.closedAt),
+    duration: t.durationSec != null ? durationText(t.durationSec) : "—",
+    gross: n(t.gross),
+    fees: n(t.fees),
+    funding: n(t.funding),
+    net: n(t.net),
+  }));
 }
 
 export function livePositions(positions: ApiPosition[]): Position[] {
@@ -135,47 +144,51 @@ export function livePositions(positions: ApiPosition[]): Position[] {
       mark: n(p.markPrice),
       pnl,
       roe: margin > 0 ? Math.round((pnl / margin) * 10_000) / 100 : 0,
-      opened: "—",
+      opened: p.openedAt ? `${utcText(p.openedAt)} UTC` : "—",
     };
   });
 }
 
-/** Net result (realized minus fee) of the closing fills per market. */
-export function marketStats(fills: ApiFill[]) {
+/** A win / loss is decided on the gross result (same rule as the performance report); exactly 0 is break-even. */
+const outcome = (t: ApiTrade) => (n(t.gross) > 0 ? "win" : n(t.gross) < 0 ? "loss" : "even");
+
+/** Per market, over every closed trade: net after entry + exit fees and funding (sums to the account's closed-trade net). */
+export function marketStats(trades: ApiTrade[]) {
   const map = new Map<string, { trades: number; wins: number; net: number; fees: number; volume: number }>();
-  for (const f of fills) {
-    const row = map.get(f.symbol) ?? { trades: 0, wins: 0, net: 0, fees: 0, volume: 0 };
-    row.fees += n(f.fee);
-    row.volume += n(f.price) * n(f.size);
-    if (isClose(f)) {
-      row.trades += 1;
-      if (n(f.realizedPnl) > 0) row.wins += 1;
-      row.net += n(f.realizedPnl) - n(f.fee);
-    }
-    map.set(f.symbol, row);
+  for (const t of trades) {
+    const row = map.get(t.symbol) ?? { trades: 0, wins: 0, net: 0, fees: 0, volume: 0 };
+    row.trades += 1;
+    if (outcome(t) === "win") row.wins += 1;
+    row.net += n(t.net);
+    row.fees += n(t.fees);
+    row.volume += n(t.size) * (n(t.entryPrice) + n(t.exitPrice));
+    map.set(t.symbol, row);
   }
   return [...map.entries()].map(([market, v]) => ({ market, ...v })).sort((a, b) => b.volume - a.volume);
 }
 
-/** Long / short split of the closed trades. */
-export function sideStats(fills: ApiFill[]) {
+/** Long / short split of the closed trades, same basis as marketStats. */
+export function sideStats(trades: ApiTrade[]) {
   const out = { Long: { closed: 0, wins: 0, net: 0 }, Short: { closed: 0, wins: 0, net: 0 } };
-  for (const f of fills.filter(isClose)) {
-    const s = out[closedSide(f)];
+  for (const t of trades) {
+    const s = out[t.side === "LONG" ? "Long" : "Short"];
     s.closed += 1;
-    if (n(f.realizedPnl) > 0) s.wins += 1;
-    s.net += n(f.realizedPnl) - n(f.fee);
+    if (outcome(t) === "win") s.wins += 1;
+    s.net += n(t.net);
   }
   return out;
 }
 
-/** Realized balance per UTC day: starting balance plus the cumulative net result at the end of the day. */
-export function realizedBalanceSeries(perf: ApiPerformance | null, startingBalance: number) {
-  const days = (perf?.daily ?? []).map((d) => ({
-    date: new Date(`${d.date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
-    balance: Math.round((startingBalance + n(d.cumulative)) * 100) / 100,
+export const breakEvenCount = (trades: ApiTrade[]) => trades.filter((t) => outcome(t) === "even").length;
+
+/** Ledger balance at the end of each UTC day (fees, funding and adjustments included); the last point is the booked balance. */
+export function realizedBalanceSeries(history: ApiTradeHistory | null, startingBalance: number) {
+  const pts = (history?.balanceSeries ?? []).map((p) => ({
+    day: p.date,
+    date: new Date(`${p.date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
+    balance: n(p.balance),
   }));
-  return days.length > 0 ? days : [{ date: "Start", balance: startingBalance }];
+  return pts.length > 0 ? pts : [{ day: new Date().toISOString().slice(0, 10), date: "Start", balance: startingBalance }];
 }
 
 export const dailyPnlMap = (perf: ApiPerformance | null): Record<string, number> => Object.fromEntries((perf?.daily ?? []).map((d) => [d.date, n(d.net)]));

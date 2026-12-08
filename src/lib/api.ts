@@ -9,13 +9,16 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   requestId?: string;
+  /** Extra data of the refusal (for example the TP / SL issues of INVALID_TP_SL). */
+  details?: unknown;
 
-  constructor(message: string, status: number, code?: string, requestId?: string) {
+  constructor(message: string, status: number, code?: string, requestId?: string, details?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.requestId = requestId;
+    this.details = details;
   }
 }
 
@@ -37,6 +40,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
       res.status,
       error.code,
       error.requestId ?? res.headers.get("x-request-id") ?? undefined,
+      error.details,
     );
   }
 

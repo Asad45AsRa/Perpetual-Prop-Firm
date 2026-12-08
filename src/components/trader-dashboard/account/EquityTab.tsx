@@ -21,6 +21,8 @@ import {
 import { BLUE, BigRing, Card, GREEN, GoldChip, MarketIcon, RED, SideChip, usd } from "./ui";
 import { dailyPnlMap, livePositions as toLivePositions, marketStats, num, realizedBalanceSeries, type LiveAccountData } from "./accountApi";
 
+type SeriesPoint = { day?: string; date: string; balance: number };
+
 /** Four Figma stat tiles (label caps, value, muted note, bottom rule). */
 export function StatTiles({ items }: { items: { label: string; value: string; sub?: string; tone?: "green" | "red" }[] }) {
   return (
@@ -38,6 +40,15 @@ export function StatTiles({ items }: { items: { label: string; value: string; su
 
 const RANGE_DAYS: Record<BalanceRange, number> = { All: Infinity, "1d": 2, "7d": 6, "30d": 30 };
 
+/** Live points inside the range (by UTC date). With no change inside it, the balance carried into it is shown as one point. */
+function inRange(series: SeriesPoint[], range: BalanceRange) {
+  if (RANGE_DAYS[range] === Infinity) return series;
+  const days = range === "1d" ? 1 : range === "7d" ? 7 : 30;
+  const from = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const pts = series.filter((p) => (p.day ?? "") >= from);
+  return pts.length > 0 ? pts : series.slice(-1);
+}
+
 /** Round axis step (1, 2 or 5 times a power of ten) that gives about four intervals over `span`. */
 function niceStep(span: number) {
   const raw = Math.max(span, 1) / 4;
@@ -45,11 +56,12 @@ function niceStep(span: number) {
   return [1, 2, 5, 10].map((m) => m * mag).find((v) => v >= raw) ?? mag * 10;
 }
 
-function BalanceChart({ series }: { series?: { date: string; balance: number }[] }) {
+function BalanceChart({ series, state }: { series?: SeriesPoint[]; state?: "loading" | "error" | "ready" }) {
   const [range, setRange] = useState<BalanceRange>("7d");
+  const [hover, setHover] = useState<number | null>(null);
   const gradId = useId();
-  // Live: the latest N days of the real balance. Demo: the Figma sample.
-  const pts = series ? (RANGE_DAYS[range] === Infinity ? series : series.slice(-RANGE_DAYS[range])) : realizedBalance.slice(0, Math.min(realizedBalance.length, RANGE_DAYS[range]));
+  // Live: the ledger balance at the end of each UTC day in the range. Demo: the Figma sample.
+  const pts: SeriesPoint[] = series ? inRange(series, range) : realizedBalance.slice(0, Math.min(realizedBalance.length, RANGE_DAYS[range]));
   const dataMin = Math.min(...pts.map((p) => p.balance));
   const dataMax = Math.max(...pts.map((p) => p.balance));
   // Demo (Figma axis): 95k–110k in 5k steps, widened only if the data leaves it. Live: an axis that fits the account size.
@@ -100,9 +112,28 @@ function BalanceChart({ series }: { series?: { date: string; balance: number }[]
                   <stop offset="45%" stopColor="#99804A" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              <path d={area} fill={`url(#${gradId})`} />
-              <path d={line} fill="none" stroke="#C9B27A" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+              {n > 1 && <path d={area} fill={`url(#${gradId})`} />}
+              {n > 1 && <path d={line} fill="none" stroke="#C9B27A" strokeWidth="2.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />}
             </svg>
+            {/* Point markers (always visible for a single day, otherwise the hovered / latest one) */}
+            {pts.map((p, i) =>
+              n === 1 || i === hover || (hover === null && i === n - 1) ? (
+                <span key={p.date + i} aria-hidden className="absolute h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-[#C9B27A]" style={{ left: `${x(i)}%`, top: `${y(p.balance)}%` }} />
+              ) : null,
+            )}
+            {hover !== null && pts[hover] && (
+              <span className="pointer-events-none absolute -translate-x-1/2 whitespace-nowrap bg-ink/90 px-[8px] py-[4px] text-[11px] text-white" style={{ left: `${Math.min(85, Math.max(15, x(hover)))}%`, top: 0 }}>
+                {pts[hover].date}: {usd(pts[hover].balance)}
+              </span>
+            )}
+            {/* Hover targets, one band per point */}
+            <div className="absolute inset-0 flex" onMouseLeave={() => setHover(null)}>
+              {pts.map((p, i) => (
+                <span key={p.date + i} className="h-full flex-1" onMouseEnter={() => setHover(i)} />
+              ))}
+            </div>
+            {state === "loading" && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-white/50">Loading balance…</p>}
+            {state === "error" && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-[#FF8A8A]">Balance history could not be loaded.</p>}
           </div>
           <div aria-hidden className="relative mt-[10px] h-[14px]">
             {pts.map((p, i) =>
@@ -120,7 +151,7 @@ function BalanceChart({ series }: { series?: { date: string; balance: number }[]
         </div>
       </figure>
       <p className="mt-[26px] text-[12px] leading-[1.4] text-white/50">
-        Settled P&amp;L, fees, funding and disclosed adjustments. Open-position P&amp;L is included in current equity.
+        Ledger balance at the end of each UTC day: settled P&amp;L, fees, funding and disclosed adjustments. The last point is the booked balance; open-position P&amp;L is in current equity.
       </p>
     </Card>
   );
@@ -159,25 +190,46 @@ function RuleRow({ label, pct, color, lines }: { label: string; pct: number; col
   );
 }
 
-function liveRules(risk: NonNullable<LiveAccountData["risk"]>) {
-  const loss = num(risk.dailyLoss.lossToday);
-  const ddLoss = num(risk.staticDrawdown.loss);
-  const left = (room?: string, allowance?: string, used?: number) => `${usd(Math.max(0, room !== undefined ? num(room) : num(allowance) - (used ?? 0))).replace(".00", "")} left`;
+/**
+ * Rules card from the risk engine, applied to the SAME equity as the Equity tile (rooms = equity - floor; floors only move at
+ * the daily reset). A room below 0 is shown as the signed distance past the limit; what can still be lost is never below 0.
+ */
+function liveRules(risk: NonNullable<LiveAccountData["risk"]>, equity: number | null) {
+  const eq = equity ?? num(risk.equity);
+  const dayStart = num(risk.dailyLoss.dayStartBalance);
+  const start = num(risk.startingBalance);
+  const allowance = num(risk.dailyLoss.allowance) || 1;
+  const ddLimit = num(risk.staticDrawdown.limit) || 1;
+  const loss = equity !== null ? Math.max(0, dayStart - eq) : num(risk.dailyLoss.lossToday);
+  const ddLoss = equity !== null && start > 0 ? Math.max(0, start - eq) : num(risk.staticDrawdown.loss);
+  const room = (floor: string | undefined, fallback: string | undefined) => (floor !== undefined ? eq - num(floor) : num(fallback));
+  const left = (r: number) => (r >= 0 ? { text: `${usd(r).replace(".00", "")} left` } : { text: `${usd(-r).replace(".00", "")} below the limit · 0 left`, danger: true });
+  const closedNet = num(risk.profitTarget.eligibleClosedNet ?? risk.profitTarget.profit);
+  const projected = num(risk.profitTarget.projectedProgressPct ?? risk.profitTarget.progressPct);
   return {
-    startOfDayBalance: num(risk.dailyLoss.dayStartBalance),
-    daily: { pct: Math.round(num(risk.usage.dailyUsedPct)), today: `${loss > 0 ? "-" : ""}${usd(loss)} today`, left: left(risk.dailyLoss.room, risk.dailyLoss.allowance, loss) },
-    max: { pct: Math.round(num(risk.usage.staticUsedPct)), total: `${ddLoss > 0 ? "-" : ""}${usd(ddLoss)} total`, left: left(risk.staticDrawdown.room, risk.staticDrawdown.limit, ddLoss) },
+    startOfDayBalance: dayStart,
+    daily: { pct: Math.min(100, Math.round((loss / allowance) * 100)), today: `${loss > 0 ? "-" : ""}${usd(loss)} today`, ...withDanger(left(room(risk.dailyLoss.floor, risk.dailyLoss.room))) },
+    max: { pct: Math.min(100, Math.round((ddLoss / ddLimit) * 100)), total: `${ddLoss > 0 ? "-" : ""}${usd(ddLoss)} total`, ...withDanger(left(room(risk.staticDrawdown.floor, risk.staticDrawdown.room))) },
     target: {
+      // Official progress: eligible CLOSED net / target (0% while it is negative)
       pct: Math.round(num(risk.profitTarget.progressPct)),
-      reached: `${usd(num(risk.profitTarget.profit), true).replace(".00", "")} reached`,
-      toGo: risk.profitTarget.enabled === false ? "No target in this stage" : `${usd(num(risk.profitTarget.remaining ?? num(risk.profitTarget.targetProfit) - num(risk.profitTarget.profit))).replace(".00", "")} to go`,
+      reached: `${usd(closedNet, true).replace(".00", "")} closed net`,
+      reachedNegative: closedNet < 0,
+      toGo: risk.profitTarget.enabled === false ? "No target in this stage" : `${usd(num(risk.profitTarget.remaining)).replace(".00", "")} to go`,
+      projected: risk.profitTarget.enabled === false ? null : `If closed now: ${projected.toFixed(1)}% · ${usd(num(risk.profitTarget.projectedRemaining ?? risk.profitTarget.remaining)).replace(".00", "")} to go`,
     },
   };
 }
+const withDanger = (l: { text: string; danger?: boolean }) => ({ left: l.text, leftDanger: !!l.danger });
 
-function RiskRules({ accountName, risk }: { accountName: string; risk?: LiveAccountData["risk"] }) {
+function RiskRules({ accountName, risk, equity = null }: { accountName: string; risk?: LiveAccountData["risk"]; equity?: number | null }) {
   const reset = useDailyReset();
-  const r = risk ? liveRules(risk) : riskRules;
+  const r: {
+    startOfDayBalance: number;
+    daily: { pct: number; today: string; left: string; leftDanger?: boolean };
+    max: { pct: number; total: string; left: string; leftDanger?: boolean };
+    target: { pct: number; reached: string; reachedNegative?: boolean; toGo: string; projected?: string | null };
+  } = risk ? liveRules(risk, equity) : riskRules;
   return (
     <Card
       title="Risk & Rules"
@@ -194,19 +246,24 @@ function RiskRules({ accountName, risk }: { accountName: string; risk?: LiveAcco
         label="Daily Drawdown"
         pct={r.daily.pct}
         color={BLUE}
-        lines={[{ text: r.daily.today }, { text: r.daily.left, className: "text-[#5B86F5]" }]}
+        lines={[{ text: r.daily.today }, { text: r.daily.left, className: r.daily.leftDanger ? "text-[#FF8A8A]" : "text-[#5B86F5]" }]}
       />
       <div className="flex items-center justify-between bg-ink/60 px-[16px] py-[10px] text-[12px]">
         <span className="text-white/40">Start of the day balance</span>
         <span className="text-[14px] text-white">{usd(r.startOfDayBalance).replace(".00", "")}</span>
       </div>
-      <RuleRow label="Max Drawdown" pct={r.max.pct} color={RED} lines={[{ text: r.max.total }, { text: r.max.left, className: "text-[#C71919]" }]} />
+      <RuleRow label="Max Drawdown" pct={r.max.pct} color={RED} lines={[{ text: r.max.total }, { text: r.max.left, className: r.max.leftDanger ? "text-[#FF8A8A]" : "text-[#C71919]" }]} />
       <div className="mx-[16px] border-t-[0.7px] border-white/[0.06]" />
       <RuleRow
         label="Profit Target"
         pct={r.target.pct}
         color={GREEN}
-        lines={[{ text: r.target.reached, className: "text-[#47a847]" }, { text: r.target.toGo, className: "text-white" }]}
+        lines={[
+          // A negative closed net is a loss colour, never green
+          { text: r.target.reached, className: r.target.reachedNegative ? "text-[#FF8A8A]" : "text-[#47a847]" },
+          { text: r.target.toGo, className: "text-white" },
+          ...(r.target.projected ? [{ text: r.target.projected }] : []),
+        ]}
       />
     </Card>
   );
@@ -309,7 +366,7 @@ const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
-function Calendar({ pnlByDay = calendarPnl, start = CALENDAR_START, today = CALENDAR_TODAY }: { pnlByDay?: Record<string, number>; start?: { year: number; month: number }; today?: string }) {
+function Calendar({ pnlByDay = calendarPnl, start = CALENDAR_START, today = CALENDAR_TODAY, basis }: { pnlByDay?: Record<string, number>; start?: { year: number; month: number }; today?: string; basis?: string }) {
   const [{ year, month }, setYm] = useState(start);
   const shift = (delta: number) => setYm(({ year: y, month: m }) => ({ year: y + Math.floor((m + delta) / 12), month: (m + delta + 12) % 12 }));
 
@@ -328,6 +385,7 @@ function Calendar({ pnlByDay = calendarPnl, start = CALENDAR_START, today = CALE
   return (
     <Card
       title="Calendar"
+      subtitle={basis}
       action={
         <div className="flex items-center gap-[12px]">
           <button type="button" aria-label="Previous month" onClick={() => shift(-1)} className="flex h-[34px] w-[34px] items-center justify-center bg-white/[0.06] text-white/60 hover:bg-white/10 hover:text-white">
@@ -435,30 +493,42 @@ export function EquityTab({ accountName, live }: { accountName: string; live?: L
     );
   }
 
-  const { overview, risk, perf, fills } = live;
+  const { overview, risk, perf, history } = live;
   const start = num(live.meta.startingBalance);
   const equity = overview ? num(overview.equity) : num(risk?.equity, start);
+  const totals = history?.totals;
+  const tradingNet = totals ? num(totals.netTradingResult) : num(perf?.netRealizedPnl);
   const stats = [
     { label: "Equity", value: usd(equity), sub: "Includes open P&L" },
-    { label: "Realized Result", value: usd(num(perf?.netRealizedPnl), true), sub: `${perf?.closes ?? 0} closed trades` },
+    {
+      label: "Net Trading Result",
+      value: usd(tradingNet, true),
+      sub: totals ? `Fees included · funding ${usd(num(totals.funding), true)} separate` : `${perf?.closes ?? 0} closed trades`,
+      tone: tradingNet < 0 ? ("red" as const) : undefined,
+    },
     { label: "Hit Rate", value: perf?.winRatePct ? `${perf.winRatePct}%` : "—", sub: `${perf?.wins ?? 0} won · ${perf?.losses ?? 0} lost` },
     { label: "Profit Factor", value: perf?.profitFactor ?? "—", sub: "Gross profit ÷ gross loss" },
   ];
   const now = new Date();
-  const mix = marketStats(fills)
-    .filter((m) => m.trades > 0)
-    .map((m) => ({ market: m.market, trades: m.trades, pnl: m.net }));
+  const mix = marketStats(history?.trades ?? []).map((m) => ({ market: m.market, trades: m.trades, pnl: m.net }));
 
   return (
     <div className="flex flex-col gap-[16px]">
       <StatTiles items={stats} />
       <div className="grid gap-[16px] xl:grid-cols-[minmax(0,607fr)_minmax(0,487fr)]">
-        <BalanceChart series={realizedBalanceSeries(perf, start)} />
-        <RiskRules accountName={accountName} risk={risk} />
+        <BalanceChart series={realizedBalanceSeries(history, start)} state={history ? "ready" : "loading"} />
+        <RiskRules accountName={accountName} risk={risk} equity={overview ? equity : null} />
       </div>
       <LivePositions rows={toLivePositions(overview?.positions ?? [])} unrealizedPnl={num(overview?.unrealizedPnl)} />
-      <Calendar pnlByDay={dailyPnlMap(perf)} start={{ year: now.getUTCFullYear(), month: now.getUTCMonth() }} today={todayIso()} />
-      <MarketMix rows={mix} note={`${mix.length} market${mix.length === 1 ? "" : "s"} traded · latest fills`} />
+      <Calendar
+        // New mount per account: the demo month (rendered before the data loads) and another account's month never carry over
+        key={live.meta.id}
+        pnlByDay={dailyPnlMap(perf)}
+        start={{ year: now.getUTCFullYear(), month: now.getUTCMonth() }}
+        today={todayIso()}
+        basis="Net trading result per UTC day (realized P&L minus all fees; funding not included)"
+      />
+      <MarketMix rows={mix} note={`${mix.length} market${mix.length === 1 ? "" : "s"} · net after entry + exit fees and funding, all closed trades`} />
     </div>
   );
 }

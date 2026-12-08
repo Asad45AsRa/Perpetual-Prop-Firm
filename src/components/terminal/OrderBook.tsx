@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { fmtNum, fmtPrice, type Market } from "./data";
 import { useBookAndTrades, type LiveLevel } from "./marketData";
 import { PanelTabs, Segmented } from "./ui";
+import { useTradingPrefs } from "./TradingPrefs";
 
 const TABS = ["Order Book", "Trades"] as const;
 const DEPTH = 7;
@@ -19,15 +20,23 @@ function withTotals(levels: LiveLevel[]): Row[] {
   return levels.slice(0, DEPTH).map((l) => ({ ...l, total: (total += l.size) }));
 }
 
-function BookRow({ row, side, max, unit }: { row: Row; side: "ask" | "bid"; max: number; unit: Unit }) {
+function BookRow({ row, side, max, unit, onPick, animate }: { row: Row; side: "ask" | "bid"; max: number; unit: Unit; onPick?: (price: number, size: number) => void; animate: boolean }) {
   const size = unit === "base" ? fmtNum(row.size, 3) : fmtNum(row.size * row.price, 0);
   const total = unit === "base" ? fmtNum(row.total, 3) : fmtNum(row.total * row.price, 0);
   return (
-    <li className={cn(GRID, "relative h-[21px] px-[16px] text-[12px] leading-none")}>
+    <li
+      // Click / Enter: use this level's price as the order form's limit price
+      role={onPick ? "button" : undefined}
+      tabIndex={onPick ? 0 : undefined}
+      title={onPick ? `Set limit price ${fmtPrice(row.price)}` : undefined}
+      onClick={onPick ? () => onPick(row.price, row.size) : undefined}
+      onKeyDown={onPick ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onPick(row.price, row.size)) : undefined}
+      className={cn(GRID, "relative h-[21px] px-[16px] text-[12px] leading-none", onPick && "cursor-pointer outline-none hover:bg-white/[0.06] focus-visible:bg-white/[0.08]")}
+    >
       {/* Depth bar: share of the deepest cumulative total on screen */}
       <span
         aria-hidden
-        className={cn("absolute inset-y-0 left-[16px]", side === "ask" ? "bg-[rgba(255,70,70,0.14)]" : "bg-[rgba(81,255,171,0.12)]")}
+        className={cn("absolute inset-y-0 left-[16px]", animate && "transition-[width] duration-300 ease-out", side === "ask" ? "bg-[rgba(255,70,70,0.14)]" : "bg-[rgba(81,255,171,0.12)]")}
         style={{ width: `calc((100% - 32px) * ${max ? row.total / max : 0})` }}
       />
       <span className={cn("relative pl-[6px]", side === "ask" ? "text-trade-short" : "text-trade-long")}>{fmtPrice(row.price)}</span>
@@ -44,7 +53,8 @@ const timeOf = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12
  * Everything comes from the backend (REST snapshot + WS "book" / "trades"). No sample data: while the backend has
  * nothing yet the panel says "Loading", it never draws made-up levels.
  */
-export function OrderBook({ market }: { market: Market }) {
+export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice?: (price: number, size: number) => void }) {
+  const [prefs] = useTradingPrefs();
   const units = [market.symbol, "USD"];
   // Grouping steps are defined by the backend per market (they arrive with the markets list).
   const groups = ["Exact", ...(market.bookGroups ?? [])];
@@ -90,7 +100,7 @@ export function OrderBook({ market }: { market: Market }) {
 
           <ul aria-label="Asks" className="mt-[11px] flex flex-col gap-[2.6px]">
             {askRows.map((r) => (
-              <BookRow key={`a${r.price}`} row={r} side="ask" max={max} unit={unit} />
+              <BookRow key={`a${r.price}`} row={r} side="ask" max={max} unit={unit} onPick={onPickPrice} animate={prefs.animateBook} />
             ))}
           </ul>
 
@@ -101,7 +111,7 @@ export function OrderBook({ market }: { market: Market }) {
 
           <ul aria-label="Bids" className="flex flex-col gap-[2.6px]">
             {bidRows.map((r) => (
-              <BookRow key={`b${r.price}`} row={r} side="bid" max={max} unit={unit} />
+              <BookRow key={`b${r.price}`} row={r} side="bid" max={max} unit={unit} onPick={onPickPrice} animate={prefs.animateBook} />
             ))}
           </ul>
 

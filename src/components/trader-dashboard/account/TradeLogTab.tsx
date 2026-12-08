@@ -11,17 +11,17 @@ import { Card, MarketIcon, usd } from "./ui";
 const COLS = "grid grid-cols-[minmax(96px,1fr)_130px_130px_70px_90px_70px_70px_90px_44px] items-center gap-x-[12px]";
 
 /** Figma "Trade Log" tab (frame 1669:3245): closed trades with UTC open/close, duration, gross, fees, funding, net and share. */
-export function TradeLogTab({ trades }: { trades?: ClosedTrade[] }) {
+export function TradeLogTab({ trades, loading = false }: { trades?: ClosedTrade[]; loading?: boolean }) {
   const log = trades ?? tradeLog;
   const [filter, setFilter] = useState<TradeFilter>("All");
   const { share, notice } = useShare();
   const rows = filter === "All" ? log : log.filter((t) => t.side === filter);
-  const summary = (t: ClosedTrade) => `${t.side} ${t.market} · ${t.opened} → ${t.closed} UTC (${t.duration}) · net ${usd(t.net, true)}`;
+  const summary = (t: ClosedTrade) => `${t.side} ${t.market} · opened ${t.opened} UTC · closed ${t.closed} UTC (${t.duration}) · gross ${usd(t.gross, true)} · fees ${usd(t.fees)} · funding ${usd(t.funding, true)} · net ${usd(t.net, true)}`;
 
   return (
     <Card
       title="Trade log"
-      subtitle={`${log.length} closed${trades ? " · latest fills" : ""}`}
+      subtitle={`${log.length} closed${trades ? " · full history · fees = entry + exit, funding split by size" : ""}`}
       action={
         // Figma: small "All ▾" dropdown (same control as the Home account picker).
         <AccountSelect
@@ -81,7 +81,7 @@ export function TradeLogTab({ trades }: { trades?: ClosedTrade[] }) {
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="border-t-[0.7px] border-white/[0.06] py-10 text-center text-[13px] text-white/50">No {filter.toLowerCase()} trades.</p>}
+        {rows.length === 0 && <p className="border-t-[0.7px] border-white/[0.06] py-10 text-center text-[13px] text-white/50">{loading ? "Loading trades…" : `No ${filter === "All" ? "closed" : filter.toLowerCase()} trades yet.`}</p>}
       </div>
       <p role="status" className="px-[16px] pb-[10px] text-[11px] text-[#47a847] empty:hidden">
         {notice}

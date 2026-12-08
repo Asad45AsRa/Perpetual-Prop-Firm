@@ -3,7 +3,7 @@ import { averageHold, holdBuckets, marketBreakdown, paceDiscipline, resultBreakd
 import { StatTiles } from "./EquityTab";
 import { Card, GoldChip, MarketIcon, toneText, usd } from "./ui";
 import { useRiskEvents } from "@/components/terminal/tradingApi";
-import { isClose, marketStats, num, sideStats, type LiveAccountData } from "./accountApi";
+import { breakEvenCount, marketStats, num, sideStats, type LiveAccountData } from "./accountApi";
 
 function StatList({ rows }: { rows: StatLine[] }) {
   return (
@@ -135,18 +135,34 @@ function MarketBreakdown({ rows = marketBreakdown, subtitle = "Volume, costs and
 }
 
 const EVENT_TEXT: Record<string, string> = {
-  DAILY_LOSS_BREACH: "Daily loss limit breached",
-  MAX_DRAWDOWN_BREACH: "Max drawdown limit breached",
+  DAILY_LOSS_BREACH: "Breach detected: daily loss limit",
+  MAX_DRAWDOWN_BREACH: "Breach detected: max drawdown limit",
+  FORCED_CLOSE: "Positions force-closed after the breach",
+  LIQUIDATION: "Liquidation",
   PROFIT_TARGET_REACHED: "Profit target reached",
+  PASS_CANDIDATE: "Pass check",
   ACCOUNT_PASSED: "Account passed",
   DAILY_RESET: "Daily reset",
+  STALE_PRICE_BLOCK: "Evaluation paused: delayed prices",
+  MANUAL_LOCK: "Account locked by the risk team",
+  BACKSTOP_PENDING: "Close-out pending (backstop)",
+  BACKSTOP_SETTLED: "Close-out settled (backstop)",
+  PROTECTIVE_EXIT_PENDING: "TP / SL close pending",
+  FUNDING_BREACH: "Funding / payout moved equity",
+};
+/** Short committed reason / status of an event, when the engine stored one. */
+const eventDetail = (d: unknown) => {
+  const x = (d ?? {}) as Record<string, unknown>;
+  const parts = [x.outcome, x.status, x.reason].filter((v) => typeof v === "string") as string[];
+  return parts.map((p) => p.toLowerCase().replace(/_/g, " ")).join(" · ");
 };
 const eventText = (type: string) => EVENT_TEXT[type] ?? type.toLowerCase().replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 /** Risk and breach history written by the risk engine (newest first). */
 function RiskEvents({ accountId }: { accountId: string }) {
   const q = useRiskEvents(accountId, 15);
-  const items = q.data?.items ?? [];
+  // The same event can arrive twice across refreshes: one row per id
+  const items = [...new Map((q.data?.items ?? []).map((e) => [e.id, e])).values()];
   return (
     <Card title="Risk events" subtitle="Breaches, passes and limit changes on this account" bodyClassName="border-t-[0.7px] border-white/[0.06]">
       {items.length === 0 ? (
@@ -154,9 +170,12 @@ function RiskEvents({ accountId }: { accountId: string }) {
       ) : (
         <ul>
           {items.map((e) => (
-            <li key={e.id} className="flex h-[48px] items-center justify-between border-b-[0.7px] border-white/[0.06] px-[16px] text-[13px] last:border-b-0">
-              <span className="text-white">{eventText(e.type)}</span>
-              <span className="text-white/50">{e.createdAt.slice(0, 16).replace("T", " ")} UTC</span>
+            <li key={e.id} className="flex min-h-[48px] items-center justify-between gap-[12px] py-[6px] border-b-[0.7px] border-white/[0.06] px-[16px] text-[13px] last:border-b-0">
+              <span className="min-w-0">
+                <span className="block text-white">{eventText(e.type)}</span>
+                {eventDetail(e.details) && <span className="block truncate text-[11px] text-white/50">{eventDetail(e.details)}</span>}
+              </span>
+              <span className="shrink-0 text-white/50">{e.createdAt.slice(0, 19).replace("T", " ")} UTC</span>
             </li>
           ))}
         </ul>
@@ -166,43 +185,56 @@ function RiskEvents({ accountId }: { accountId: string }) {
 }
 
 function LiveStats({ live }: { live: LiveAccountData }) {
-  const { perf, fills, overview } = live;
+  const { perf, overview, history } = live;
+  const trades = history?.trades ?? [];
+  const totals = history?.totals;
   const start = num(live.meta.startingBalance);
-  const net = num(perf?.netRealizedPnl);
-  const fees = num(perf?.totalFees);
+  const gross = totals ? num(totals.grossRealizedPnl) : num(perf?.netRealizedPnl) + num(perf?.totalFees);
+  const fees = totals ? num(totals.fees) : num(perf?.totalFees);
+  const net = totals ? num(totals.netTradingResult) : num(perf?.netRealizedPnl);
+  const funding = num(totals?.funding);
+  const ledger = num(totals?.ledgerResult);
+  const other = num(totals?.otherAdjustments);
   const tone = (v: number): "green" | "red" | undefined => (v > 0 ? "green" : v < 0 ? "red" : undefined);
   const signed = (v: number) => usd(v, true);
   const optional = (v: string | null | undefined, f: (x: number) => string) => (v == null ? "—" : f(num(v)));
 
+  // Trading-only metrics are kept apart from the account's total (ledger) result
   const breakdown = [
-    { label: "Gross result", value: signed(net + fees), tone: tone(net + fees) },
+    { label: "Gross realized P&L", value: signed(gross), tone: tone(gross) },
     { label: "Trading fees", value: usd(fees) },
-    { label: "Funding", value: signed(live.funding), tone: tone(live.funding) },
-    { label: "Net result", value: signed(net), tone: tone(net) },
+    { label: "Net Trading Result", value: signed(net), tone: tone(net), sub: "Gross minus all fees" },
+    {
+      label: "Funding",
+      value: signed(funding),
+      tone: tone(funding),
+      sub: totals ? `Account result ${signed(ledger)}${Math.abs(other) >= 0.005 ? ` (incl. ${signed(other)} payouts / adjustments)` : ""}` : undefined,
+    },
   ];
   const split: StatLine[] = [
     { label: "Winners", value: String(perf?.wins ?? 0) },
     { label: "Losers", value: String(perf?.losses ?? 0) },
-    { label: "Average winner", value: optional(perf?.averageWin, signed), tone: "green" },
-    { label: "Average loser", value: optional(perf?.averageLoss, (v) => signed(-v)), tone: "red" },
-    { label: "Best trade", value: signed(num(perf?.largestWin)), tone: "green" },
-    { label: "Worst trade", value: signed(-num(perf?.largestLoss)), tone: "red" },
-    { label: "Expectancy", value: optional(perf?.expectancy, signed), tone: tone(num(perf?.expectancy)) },
-    { label: "Payoff ratio", value: perf?.payoffRatio ?? "—" },
+    { label: "Break-even closes (not a win or loss)", value: String(breakEvenCount(trades)) },
+    { label: "Average winner (gross)", value: optional(perf?.averageWin, signed), tone: "green" },
+    { label: "Average loser (gross)", value: optional(perf?.averageLoss, (v) => signed(-v)), tone: "red" },
+    { label: "Best trade (gross)", value: signed(num(perf?.largestWin)), tone: "green" },
+    { label: "Worst trade (gross)", value: signed(-num(perf?.largestLoss)), tone: "red" },
+    { label: "Expectancy (net of closing fee, per close)", value: optional(perf?.expectancy, signed), tone: tone(num(perf?.expectancy)) },
+    { label: "Payoff ratio (avg gross win ÷ loss)", value: perf?.payoffRatio ?? "—" },
   ];
-  const volume = fills.reduce((sum, f) => sum + num(f.price) * num(f.size), 0);
+  const volume = marketStats(trades).reduce((sum, m) => sum + m.volume, 0);
   const pace: StatLine[] = [
-    { label: `Volume (latest ${fills.length} fills)`, value: usd(volume) },
-    { label: "Closed trades", value: String(perf?.closes ?? 0) },
+    { label: "Volume (closed trades, in + out)", value: usd(volume) },
+    { label: "Closed trades", value: String(trades.length || perf?.closes || 0) },
     { label: "Open right now", value: String(overview?.positions.length ?? 0) },
     { label: "Active days", value: String(perf?.tradingDays ?? 0) },
     { label: "Profitable days", value: String(perf?.profitableDays ?? 0) },
-    { label: "Return on size", value: start > 0 ? `${net >= 0 ? "+" : ""}${((net / start) * 100).toFixed(2)}%` : "—", tone: tone(net) },
-    { label: "Deepest pullback", value: perf ? `-${usd(num(perf.maxRealizedDrawdown))}${perf.maxRealizedDrawdownPct ? ` (${perf.maxRealizedDrawdownPct}%)` : ""}` : "—", tone: "red" },
-    { label: "Longest streaks", value: `${perf?.maxConsecutiveWins ?? 0}W / ${perf?.maxConsecutiveLosses ?? 0}L` },
+    { label: "Return on size (net trading)", value: start > 0 ? `${net >= 0 ? "+" : ""}${((net / start) * 100).toFixed(2)}%` : "—", tone: tone(net) },
+    { label: "Deepest pullback (realized, peak to trough)", value: perf ? `-${usd(num(perf.maxRealizedDrawdown))}${perf.maxRealizedDrawdownPct ? ` (${perf.maxRealizedDrawdownPct}%)` : ""}` : "—", tone: "red" },
+    { label: "Longest streaks (wins / losses)", value: `${perf?.maxConsecutiveWins ?? 0}W / ${perf?.maxConsecutiveLosses ?? 0}L` },
   ];
 
-  const sd = sideStats(fills);
+  const sd = sideStats(trades);
   const sideRows: SideRow[] = (["Long", "Short"] as const).map((k) => ({
     side: `${k} side`,
     closed: sd[k].closed,
@@ -212,7 +244,7 @@ function LiveStats({ live }: { live: LiveAccountData }) {
     tone: sd[k].net >= 0 ? "green" : "red",
   }));
 
-  const ms = marketStats(fills);
+  const ms = marketStats(trades);
   const totalVolume = ms.reduce((sum, m) => sum + m.volume, 0);
   const rows: BreakdownRow[] = ms.map((m) => ({
     market: m.market,
@@ -240,11 +272,13 @@ function LiveStats({ live }: { live: LiveAccountData }) {
           <SideCard key={r.side} s={r} />
         ))}
       </div>
-      <MarketBreakdown rows={rows} subtitle={`Volume, costs and result per market · latest ${fills.length} fills`} />
+      <MarketBreakdown rows={rows} subtitle="All closed trades · costs = entry + exit fees · net after fees and funding" />
+      {totals && Math.abs(num(totals.openPositionFees)) >= 0.005 && (
+        <p className="text-[11px] text-white/40">Entry fees of positions still open ({usd(num(totals.openPositionFees))}) join a trade when it closes, so the market rows add up to the net trading result minus them.</p>
+      )}
       <RiskEvents accountId={live.meta.id} />
-      {perf?.truncated && <p className="text-[11px] text-white/40">Performance covers the newest {perf.sampledFills} of {perf.totalFills} fills.</p>}
-      {/* The trading engine does not store when a position was opened, so holding time cannot be shown. */}
-      {fills.some(isClose) ? null : <p className="text-[12px] text-white/40">Statistics appear after your first closed trade.</p>}
+      {perf?.truncated && <p className="text-[11px] text-white/40">Win / loss metrics cover the newest {perf.sampledFills} of {perf.totalFills} fills.</p>}
+      {trades.length > 0 ? null : <p className="text-[12px] text-white/40">Statistics appear after your first closed trade.</p>}
     </div>
   );
 }

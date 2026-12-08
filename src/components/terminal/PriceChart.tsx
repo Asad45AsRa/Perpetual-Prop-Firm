@@ -7,8 +7,10 @@ import { cn } from "@/lib/utils";
 import { CHART_INTERVALS, TRADE_COLORS, fmtNum, fmtPrice, type Candle, type ChartInterval, type Market } from "./data";
 import { INDICATORS, type Point } from "./indicators";
 import { IndicatorsDialog, type IndicatorScope } from "./IndicatorsDialog";
-import { useBookAndTrades, useCandles, useLiveCandle } from "./marketData";
+import { useCandles, useLiveCandle } from "./marketData";
 import { Checkbox, MarketIcon } from "./ui";
+import { DepthChart } from "./DepthChart";
+import { useTradingPrefs } from "./TradingPrefs";
 
 const toData = (pts: Point[]) => pts.map((q) => ({ time: q.time as UTCTimestamp, value: q.value, ...(q.color ? { color: q.color } : {}) }));
 const NO_INDICATORS = new Set<string>();
@@ -17,43 +19,12 @@ type ChartLib = typeof import("lightweight-charts");
 const VIEWS = ["Price Chart", "Depth"] as const;
 type View = (typeof VIEWS)[number];
 
-/** Cumulative order-book depth from the backend book: bids (green) left of the mid price, asks (red) right. */
-function DepthChart({ symbol }: { symbol: string }) {
-  const { book } = useBookAndTrades(symbol, "", 20);
-  if (!book || book.bids.length === 0 || book.asks.length === 0) {
-    return <div className="flex h-full items-center justify-center text-[12px] text-white/40">Loading depth from the backend…</div>;
-  }
-  const cum = (rows: { price: number; size: number }[]) => {
-    let total = 0;
-    return rows.map((l) => ({ price: l.price, total: (total += l.size) }));
-  };
-  const bidPts = cum(book.bids).reverse(); // lowest -> highest price
-  const askPts = cum(book.asks); // lowest -> highest price
-  const lo = bidPts[0].price;
-  const hi = askPts[askPts.length - 1].price;
-  const maxTotal = Math.max(bidPts[0].total, askPts[askPts.length - 1].total) || 1;
-  const span = hi - lo || 1;
-  const x = (p: number) => ((p - lo) / span) * 100;
-  const y = (t: number) => 100 - (t / maxTotal) * 92;
-  const area = (pts: { price: number; total: number }[]) =>
-    `M${x(pts[0].price)},100 ` + pts.map((p) => `L${x(p.price)},${y(p.total)}`).join(" ") + ` L${x(pts[pts.length - 1].price)},100 Z`;
-
-  return (
-    <div className="relative h-full w-full px-[12px] pb-[24px] pt-[8px]">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full" aria-label="Order book depth">
-        <path d={area(bidPts)} fill={TRADE_COLORS.long} fillOpacity={0.18} stroke={TRADE_COLORS.long} strokeWidth={0.4} vectorEffect="non-scaling-stroke" />
-        <path d={area(askPts)} fill={TRADE_COLORS.short} fillOpacity={0.18} stroke={TRADE_COLORS.short} strokeWidth={0.4} vectorEffect="non-scaling-stroke" />
-      </svg>
-      <div className="absolute inset-x-[12px] bottom-[4px] flex justify-between text-[10px] text-white/40">
-        <span>{fmtPrice(lo)}</span>
-        <span>{fmtPrice(hi)}</span>
-      </div>
-    </div>
-  );
-}
-
 /** Figma chart panel: interval / indicators / view tabs, OHLC legend, candles + volume, chart footer. */
-export function PriceChart({ market }: { market: Market }) {
+export function PriceChart({ market, onPickPrice }: { market: Market; onPickPrice?: (price: number) => void }) {
+  // Preference "Click chart to set limit price": read through a ref, the chart subscription is set up once
+  const [prefs] = useTradingPrefs();
+  const pickRef = useRef<((price: number) => void) | undefined>(undefined);
+  pickRef.current = prefs.chartClick ? onPickPrice : undefined;
   const [interval, setChartInterval] = useState<ChartInterval>("1h");
   const [view, setView] = useState<View>("Price Chart");
   const [showVolume, setShowVolume] = useState(true);
@@ -138,6 +109,11 @@ export function PriceChart({ market }: { market: Market }) {
         })),
       );
 
+      chart.subscribeClick((p) => {
+        if (!p.point || !pickRef.current) return;
+        const price = series.coordinateToPrice(p.point.y);
+        if (price != null && Number(price) > 0) pickRef.current(+Number(price).toFixed(Number(price) < 10 ? 4 : 1));
+      });
       chart.subscribeCrosshairMove((p) => {
         const d = p.time ? candles.find((c) => c.time === p.time) : undefined;
         setHover(d ?? null);
@@ -402,7 +378,7 @@ export function PriceChart({ market }: { market: Market }) {
             )}
           </>
         ) : (
-          <DepthChart symbol={market.symbol} />
+          <DepthChart market={market} />
         )}
       </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Download, Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { cancelAllOrders, cancelOrder, closeAllPositions, closePosition, errorText, isLive, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
@@ -21,6 +21,8 @@ import {
   type TerminalAccount,
 } from "./data";
 import { Checkbox, MarketIcon } from "./ui";
+import { ProtectionEditor, RestingOrderEditor } from "./OrderEditor";
+import { useConfirm, useTradingPrefs } from "./TradingPrefs";
 
 type Column = { label: string; className?: string };
 
@@ -48,10 +50,14 @@ export type PanelData = { positions: ApiPosition[]; orders: ApiOrder[]; fills: A
 const utc = (iso: string) => iso.slice(0, 16).replace("T", " ");
 const ORDER_TYPE: Record<ApiOrder["type"], string> = { MARKET: "Market", LIMIT: "Limit", STOP_MARKET: "Stop market", STOP_LIMIT: "Stop limit", TAKE_PROFIT: "Take profit", STOP_LOSS: "Stop loss" };
 const sideOf = (s: "BUY" | "SELL"): Side => (s === "BUY" ? "Buy" : "Sell");
+/** Final status from the committed lifecycle: an expired order is stored as CANCELED + lifecycle EXPIRED. */
+const finalStatus = (o: ApiOrder) =>
+  o.status === "FILLED" ? "Filled" : o.status === "REJECTED" ? "Rejected" : o.status === "CANCELED" ? (o.lifecycle === "EXPIRED" || o.cancelReason === "EXPIRED" ? "Expired" : "Cancelled") : o.status === "PARTIALLY_FILLED" ? "Partial" : "Open";
 
-type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; canceling: string | null; onCancel: (orderId: string) => void };
+type Editing = { kind: "position"; symbol: string } | { kind: "order"; id: string } | null;
+type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; canceling: string | null; onCancel: (orderId: string) => void; onEdit: (e: Editing) => void };
 
-function liveTable(tab: PositionTab, { data, symbol, closing, onClose, canceling, onCancel }: Live): { columns: Column[]; rows: ReactNode[][] } {
+function liveTable(tab: PositionTab, { data, symbol, closing, onClose, canceling, onCancel, onEdit }: Live): { columns: Column[]; rows: ReactNode[][] } {
   const keep = <T extends { symbol: string }>(rows: T[]) => (symbol ? rows.filter((r) => r.symbol === symbol) : rows);
   const typeOfOrder = new Map(data.history.map((o) => [o.id, ORDER_TYPE[o.type]]));
   switch (tab) {
@@ -73,7 +79,12 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, canceling
             </span>,
             // The backend closes positions on a daily / max drawdown breach at account level (cross margin); there is no per-position stop price.
             "—",
-            tp || sl ? [tp && `TP ${fmtNum(Number(tp.triggerPrice))}`, sl && `SL ${fmtNum(Number(sl.triggerPrice))}`].filter(Boolean).join(" / ") : "—",
+            <span key="tpsl" className="flex items-center gap-[10px]">
+              {tp || sl ? [tp && `TP ${fmtNum(Number(tp.triggerPrice))}${tp.exitExecution === "LIMIT" ? " (limit)" : ""}`, sl && `SL ${fmtNum(Number(sl.triggerPrice))}${sl.exitExecution === "LIMIT" ? " (limit)" : ""}`].filter(Boolean).join(" / ") : "—"}
+              <button type="button" onClick={() => onEdit({ kind: "position", symbol: p.symbol })} className="text-[12px] text-gold-accent hover:underline" aria-label={`${tp || sl ? "Edit" : "Add"} TP / SL for ${p.symbol}`}>
+                {tp || sl ? "Edit" : "Add"}
+              </button>
+            </span>,
             <button key="a" type="button" disabled={closing === p.symbol} onClick={() => onClose(p.symbol)} className="text-[12px] text-trade-short disabled:opacity-50">
               {closing === p.symbol ? "Closing…" : "Close"}
             </button>,
@@ -93,10 +104,17 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, canceling
           o.triggerPrice ? fmtUsd(Number(o.triggerPrice)) : "—",
           "—",
           o.reduceOnly ? "Yes" : "No",
-          o.status === "PARTIALLY_FILLED" ? "Partial" : "Open",
-          <button key="c" type="button" disabled={canceling === o.id} onClick={() => onCancel(o.id)} className="text-[12px] text-trade-short disabled:opacity-50">
-            {canceling === o.id ? "Cancelling…" : "Cancel"}
-          </button>,
+          finalStatus(o),
+          <span key="c" className="flex items-center gap-[12px]">
+            {o.type !== "MARKET" && (
+              <button type="button" onClick={() => onEdit({ kind: "order", id: o.id })} className="text-[12px] text-gold-accent hover:underline">
+                Edit
+              </button>
+            )}
+            <button type="button" disabled={canceling === o.id} onClick={() => onCancel(o.id)} className="text-[12px] text-trade-short disabled:opacity-50">
+              {canceling === o.id ? "Cancelling…" : "Cancel"}
+            </button>
+          </span>,
         ]),
       };
     case "Trade history":
@@ -128,7 +146,7 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, canceling
       return {
         columns: ["Market", "Side", "Size", "Time (UTC)", "Type", "Price", "Trigger", "Reduce only", "Status"].map((label) => ({ label })),
         rows: keep(data.history).map((o) => {
-          const status = o.status === "FILLED" ? "Filled" : o.status === "REJECTED" ? "Rejected" : o.status === "CANCELED" ? "Cancelled" : "Open";
+          const status = finalStatus(o);
           const price = o.limitPrice ?? o.avgFillPrice;
           return [
             <MarketCell key="m" symbol={o.symbol} />,
@@ -243,7 +261,17 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   const [closing, setClosing] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [prefs] = useTradingPrefs();
+  const { ask, dialog: confirmDialog } = useConfirm();
   const liveAccount = account && isLive(account) ? account : null;
+  // A notice belongs to the action that raised it: drop it on a tab change and after a few seconds (no stale messages)
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 8_000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  useEffect(() => setNotice(null), [tab]);
   const onClose = async (sym: string) => {
     if (!liveAccount) return;
     setClosing(sym);
@@ -259,6 +287,17 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   };
   const onCancelOne = async (orderId: string) => {
     if (!liveAccount) return;
+    const o = data?.orders.find((x) => x.id === orderId);
+    const ok = await ask(
+      {
+        title: "Cancel this order?",
+        body: o ? `${o.side === "BUY" ? "Buy" : "Sell"} ${fmtNum(Number(o.size) - Number(o.filledSize), 5)} ${o.symbol} · ${ORDER_TYPE[o.type]}${o.limitPrice ? ` @ ${fmtNum(Number(o.limitPrice))}` : ""}${o.triggerPrice ? `, trigger ${fmtNum(Number(o.triggerPrice))}` : ""}${o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS" ? ". This removes protection from the position." : ""}` : "The order will be removed.",
+        confirm: "Cancel order",
+        danger: true,
+      },
+      !prefs.confirmCancels,
+    );
+    if (!ok) return;
     setCanceling(orderId);
     setNotice(null);
     try {
@@ -284,6 +323,12 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   };
   const onCancelAll = async () => {
     if (!liveAccount) return;
+    const n = data?.orders.length ?? 0;
+    const ok = await ask(
+      { title: "Cancel all open orders?", body: `${n} order${n === 1 ? "" : "s"} will be cancelled, including any TP / SL protecting your positions.`, confirm: "Cancel all", danger: true },
+      !prefs.confirmCancels,
+    );
+    if (!ok) return;
     setNotice(null);
     try {
       await cancelAllOrders(liveAccount.id);
@@ -292,13 +337,17 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       setNotice(errorText(e));
     }
   };
-  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly && tab !== "Active position" ? (current?.symbol ?? null) : null, closing, onClose: (sym) => void onClose(sym), canceling, onCancel: (id) => void onCancelOne(id) }) : tableFor(tab);
+  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly && tab !== "Active position" ? (current?.symbol ?? null) : null, closing, onClose: (sym) => void onClose(sym), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing }) : tableFor(tab);
+  // The edited row can disappear (filled, cancelled, closed): the editor then closes itself
+  const editPos = editing?.kind === "position" ? data?.positions.find((p) => p.symbol === editing.symbol) : undefined;
+  const editOrder = editing?.kind === "order" ? data?.orders.find((o) => o.id === editing.id) : undefined;
   const hasOpenOrders = data ? data.orders.length > 0 : openOrders.length > 0;
   const [emptyTitle, emptyText] = EMPTY[tab];
   const grid = { gridTemplateColumns: `repeat(${columns.length}, minmax(max-content, 1fr))` };
 
   return (
     <section aria-label="Positions and history" className={cn("flex flex-col bg-gold-accent/[0.09]", expanded ? "min-h-[880px]" : "min-h-[618px]")}>
+      {confirmDialog}
       <div className="flex h-[45px] shrink-0 items-center border-b border-white/[0.06]">
         <div role="tablist" aria-label="Positions" className="flex h-full min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
           {POSITION_TABS.map((t) => (
@@ -341,6 +390,17 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
           {notice}
         </p>
       )}
+      {liveAccount && data && editPos && tab === "Active position" && (
+        <ProtectionEditor
+          key={editPos.symbol}
+          accountId={liveAccount.id}
+          position={editPos}
+          exits={data.orders.filter((o) => o.symbol === editPos.symbol && (o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS"))}
+          onDone={data.refresh}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {liveAccount && data && editOrder && tab === "Open orders" && <RestingOrderEditor key={editOrder.id} accountId={liveAccount.id} order={editOrder} onDone={data.refresh} onClose={() => setEditing(null)} />}
 
       {/* One grid for header + rows so columns size to their widest cell and stay aligned; wide tables scroll sideways. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">

@@ -41,6 +41,8 @@ export type ApiPosition = {
   leverage: number;
   margin: string;
   unrealizedPnl: string;
+  /** Start of the current position epoch (adding keeps it, a reversal starts a new one). */
+  openedAt?: string | null;
 };
 
 export type ApiOverview = {
@@ -71,6 +73,10 @@ export type ApiOrder = {
   side: "BUY" | "SELL";
   type: "MARKET" | "LIMIT" | "STOP_MARKET" | "STOP_LIMIT" | "TAKE_PROFIT" | "STOP_LOSS";
   status: "NEW" | "PARTIALLY_FILLED" | "FILLED" | "CANCELED" | "REJECTED";
+  /** Detailed lifecycle: an expired order has status CANCELED and lifecycle EXPIRED. */
+  lifecycle?: string | null;
+  cancelReason?: string | null;
+  exitExecution?: "MARKET" | "LIMIT" | null;
   size: string;
   filledSize: string;
   limitPrice: string | null;
@@ -120,7 +126,12 @@ export type ApiRisk = {
   profitTarget: {
     enabled?: boolean;
     ratePct?: string;
+    /** Official: eligible closed net / target, 0 to 100. */
     progressPct: string;
+    /** If every open position were closed now. */
+    projectedProgressPct?: string;
+    projectedRemaining?: string;
+    eligibleClosedNet?: string;
     profit: string;
     targetProfit: string;
     targetBalance?: string;
@@ -161,6 +172,8 @@ export type LiveAccount = TerminalAccount & {
   maxDdRoom: number;
   maxDdRatePct: number;
   profitRemaining: number;
+  /** Profit-target progress if every open position were closed now (official progress uses closed results only). */
+  profitProjectedPct: number;
   marginUsed: number;
   reservedMargin: number;
 };
@@ -178,7 +191,16 @@ const compact = (v: number) => (v >= 1e6 ? `$${+(v / 1e6).toFixed(2)}M` : v >= 1
 export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null, risk: ApiRisk | null): LiveAccount {
   const start = n(meta.startingBalance);
   const status = overview?.status ?? meta.status;
-  const equity = overview ? n(overview.equity) : start;
+  const equity = overview ? n(overview.equity) : n(risk?.equity, start);
+  // Loss rooms are equity minus a floor; the floors only move at the daily reset, so they are applied to the SAME live
+  // equity the summary shows (one coherent snapshot instead of a socket equity next to an older REST room).
+  const dailyFloor = risk?.dailyLoss.floor != null ? n(risk.dailyLoss.floor) : null;
+  const staticFloor = risk?.staticDrawdown.floor != null ? n(risk.staticDrawdown.floor) : null;
+  const dayStart = risk?.dailyLoss.dayStartBalance != null ? n(risk.dailyLoss.dayStartBalance) : null;
+  const dailyAllowance = n(risk?.dailyLoss.allowance) || 1;
+  const ddLimit = n(risk?.staticDrawdown.limit) || 1;
+  const dailyUsed = dayStart !== null ? Math.max(0, dayStart - equity) : n(risk?.dailyLoss.lossToday);
+  const ddUsed = Math.max(0, start - equity);
   return {
     live: true,
     id: meta.id,
@@ -194,14 +216,15 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     equity,
     availableMargin: overview ? n(overview.availableMargin) : start,
     netRealizedPnl: n(risk?.performance.netRealizedPnl),
-    dailyLoss: pct(risk?.usage.dailyUsedPct),
-    maxDd: pct(risk?.usage.staticUsedPct),
+    dailyLoss: pct((dailyUsed / dailyAllowance) * 100),
+    maxDd: pct((ddUsed / ddLimit) * 100),
     profitTarget: pct(risk?.profitTarget.progressPct),
-    dailyLossUsed: n(risk?.dailyLoss.lossToday),
-    dailyLossLimit: n(risk?.dailyLoss.allowance) || 1,
-    maxDdUsed: n(risk?.staticDrawdown.loss),
-    maxDdLimit: n(risk?.staticDrawdown.limit) || 1,
-    profitMade: n(risk?.profitTarget.profit),
+    dailyLossUsed: dailyUsed,
+    dailyLossLimit: dailyAllowance,
+    maxDdUsed: ddUsed,
+    maxDdLimit: ddLimit,
+    // Official basis: eligible closed net (can be negative); floating P&L is not profit-target progress
+    profitMade: n(risk?.profitTarget.eligibleClosedNet ?? risk?.profitTarget.profit),
     profitGoal: n(risk?.profitTarget.targetProfit) || 1,
     unrealizedPnl: n(overview?.unrealizedPnl),
     grossExposure: n(overview?.grossExposure),
@@ -212,11 +235,12 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     breachType: risk?.breach?.type ?? null,
     statusReason: risk?.statusReason ?? null,
     riskLevel: risk?.usage.level ?? null,
-    dailyLossRoom: n(risk?.dailyLoss.room),
+    dailyLossRoom: dailyFloor !== null ? equity - dailyFloor : n(risk?.dailyLoss.room),
     dailyLossRatePct: n(risk?.dailyLoss.ratePct),
-    maxDdRoom: n(risk?.staticDrawdown.room),
+    maxDdRoom: staticFloor !== null ? equity - staticFloor : n(risk?.staticDrawdown.room),
     maxDdRatePct: n(risk?.staticDrawdown.ratePct),
     profitRemaining: n(risk?.profitTarget.remaining),
+    profitProjectedPct: pct(risk?.profitTarget.projectedProgressPct ?? risk?.profitTarget.progressPct),
     marginUsed: n(overview?.marginUsed ?? risk?.margin?.used),
     reservedMargin: n(overview?.reservedMargin ?? risk?.margin?.reserved),
   };
@@ -428,9 +452,18 @@ export type OrderPreview = {
   /** Largest valid notional of a NEW entry right now, and the rule that sets it. */
   maxNotionalUsd?: string | null;
   binding?: { code: string; message: string } | null;
-  rejection?: { code: string; message: string } | null;
+  rejection?: { code: string; message: string; details?: { issues?: string[] } } | null;
   note?: string;
+  /** Send back as expectedAccountVersion when the order is confirmed. */
+  accountVersion?: number;
+  /** Actionable capacity: 0 on a locked / breached / unverified account (the legacy maxNotionalUsd is theoretical). */
+  capacity?: { maxNotionalUsd: string; maxQty: string; theoreticalNotionalUsd: string; binding?: unknown; buttons?: { pct: number; size: string }[] };
+  maxQty?: string;
 };
+
+/** TP / SL sent with an entry order. LIMIT legs need a limit price (minimum sell for a long, maximum buy for a short). */
+export type BracketLeg = { type: "MARKET" | "LIMIT"; trigger: string; limit?: string };
+export type Bracket = { takeProfit?: BracketLeg; stopLoss?: BracketLeg };
 
 export type PreviewBody = {
   symbol: string;
@@ -445,14 +478,24 @@ export type PreviewBody = {
   limitPrice?: string;
   reduceOnly: boolean;
   postOnly?: boolean;
+  bracket?: Bracket;
 };
 
 /** Debounced server preview; `null` while there is nothing to preview or the call fails (the form then keeps its local numbers). */
-export function useOrderPreview(accountId: string | null, body: PreviewBody | null) {
+export function useOrderPreview(accountId: string | null, body: PreviewBody | null, refreshKey = 0) {
   const [preview, setPreview] = useState<OrderPreview | null>(null);
+  const [tick, setTick] = useState(0);
   const key = body ? JSON.stringify(body) : "";
   useEffect(() => {
     setPreview(null);
+  }, [accountId, key]);
+  // Capacity moves with prices and account events: refresh every 5 s while a ticket is open
+  useEffect(() => {
+    if (!accountId || !key) return;
+    const t = setInterval(() => setTick((v) => v + 1), 5_000);
+    return () => clearInterval(t);
+  }, [accountId, key]);
+  useEffect(() => {
     if (!accountId || !key) return;
     let alive = true;
     const t = setTimeout(() => {
@@ -464,7 +507,7 @@ export function useOrderPreview(accountId: string | null, body: PreviewBody | nu
       alive = false;
       clearTimeout(t);
     };
-  }, [accountId, key]);
+  }, [accountId, key, tick, refreshKey]);
   return preview;
 }
 
@@ -488,6 +531,13 @@ export type PlaceOrderBody = {
   postOnly?: boolean;
   /** Resting LIMIT orders only: the server cancels the order after this time (GTC = never). */
   expiry?: LimitExpiry;
+  /** TAKE_PROFIT / STOP_LOSS child: MARKET (default) or LIMIT (needs limitPrice). */
+  exitExecution?: "MARKET" | "LIMIT";
+  /** TP / SL of an entry order: validated with the entry (an invalid setup refuses the whole order), armed once it fills. */
+  bracket?: Bracket;
+  /** Optimistic locks of the confirmed ticket: the server refuses instead of resizing when capacity changed. */
+  expectedAccountVersion?: number;
+  expectedMaxQty?: string;
 };
 
 export type PlaceOrderResult = { order: ApiOrder; fills: { price: string; size: string }[]; duplicate?: boolean };
@@ -544,6 +594,52 @@ export type ApiPerformance = {
   worstDay: { date: string; net: string } | null;
   daily: { date: string; net: string; fills: number; cumulative: string }[];
 };
+
+/** Closed trades rebuilt by the backend from every fill: real open time, duration, entry + exit fees, funding by quantity. */
+export type ApiTrade = {
+  id: string;
+  symbol: string;
+  side: "LONG" | "SHORT";
+  size: string;
+  entryPrice: string;
+  exitPrice: string;
+  openedAt: string | null;
+  closedAt: string;
+  durationSec: number | null;
+  gross: string;
+  fees: string;
+  funding: string;
+  net: string;
+};
+
+export type ApiTradeHistory = {
+  asOf: string;
+  trades: ApiTrade[];
+  /** Ledger balance at the end of each UTC day (last point = current booked balance). */
+  balanceSeries: { date: string; time: string; balance: string }[];
+  totals: {
+    startingBalance: string;
+    balance: string;
+    grossRealizedPnl: string;
+    fees: string;
+    netTradingResult: string;
+    funding: string;
+    ledgerResult: string;
+    otherAdjustments: string;
+    openPositionFees: string;
+    openPositionFunding: string;
+  };
+};
+
+export function useTradeHistory(accountId: string | null) {
+  return useQuery({
+    queryKey: ["trading", "trades", accountId],
+    queryFn: () => api<ApiTradeHistory>(`/trading/accounts/${accountId}/trades`),
+    enabled: !!accountId,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+}
 
 export function usePerformance(accountId: string | null) {
   return useQuery({
@@ -627,17 +723,39 @@ const CODE_TEXT: Record<string, string> = {
   EXIT_LEG_LIMIT: "Too many TP / SL orders on this position.",
   EXIT_SIZE_EXCEEDS_POSITION: "TP / SL size is larger than the position.",
   WOULD_BREACH: "This order would take the account to its daily or max drawdown limit.",
+  INVALID_TP_SL: "The take-profit / stop-loss setup is invalid, so the order was not placed.",
+  CAPACITY_CHANGED: "Your available capacity changed since the preview. Review the new maximum and confirm again.",
+  ORDER_CAPACITY_EXCEEDED: "The order is larger than the maximum you confirmed. It was not resized.",
+  ACCOUNT_VERSION_CHANGED: "Your account changed since this ticket was shown. Review the order and confirm again.",
+  RESIDUAL_BELOW_MIN: "This partial close would leave less than the market minimum open. Close the whole position instead.",
+  PRICE_PROTECTION_EXCEEDED: "The order cannot fill within the 0.5% price protection. Nothing was executed.",
   ORDER_ALREADY_FILLED: "This order is already filled.",
   ORDER_NOT_ACTIVE: "This order is no longer active.",
   IDEMPOTENCY_KEY_REQUIRED: "Order could not be sent safely. Reload the page and try again.",
   RATE_LIMITED: "Too many requests. Wait a second and try again.",
 };
 
+const ISSUE_TEXT: Record<string, string> = {
+  TP_DIRECTION_INVALID: "take profit is on the wrong side of the entry",
+  SL_DIRECTION_INVALID: "stop loss is on the wrong side of the entry",
+  LIMIT_REQUIRED: "a limit exit needs a limit price",
+  LIMIT_NOT_ALLOWED_FOR_MARKET: "a market exit has no limit price",
+  TRIGGER_NOT_POSITIVE: "the trigger must be above 0",
+  INVALID_TICK: "price does not fit the tick size",
+};
+/** "TAKE_PROFIT:TP_DIRECTION_INVALID" -> "TP: take profit is on the wrong side of the entry." */
+export const bracketIssueText = (issues: string[]) =>
+  [...new Set(issues)].map((i) => {
+    const [kind, code] = i.split(":");
+    return `${kind === "TAKE_PROFIT" ? "TP" : kind === "STOP_LOSS" ? "SL" : kind}: ${ISSUE_TEXT[code] ?? code?.toLowerCase().replace(/_/g, " ")}.`;
+  }).join(" ");
+
 /** One readable line for any failed call (backend message + request id for support). */
 export function errorText(e: unknown) {
   if (e instanceof ApiError) {
     if (e.status === 401) return "Please sign in to trade.";
-    const text = (e.code && CODE_TEXT[e.code]) || e.message;
+    const issues = (e.details as { issues?: string[] } | undefined)?.issues;
+    const text = ((e.code && CODE_TEXT[e.code]) || e.message) + (issues?.length ? ` ${bracketIssueText(issues)}` : "");
     return e.requestId ? `${text} (ref ${e.requestId.slice(0, 8)})` : text;
   }
   return "Could not reach the trading server. Try again.";

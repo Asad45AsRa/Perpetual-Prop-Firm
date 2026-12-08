@@ -23,6 +23,8 @@ import { isLive, useAccountStream, useOrderHistory, useRisk, useTradingAccounts,
 export function TerminalPage() {
   const [accountId, setAccountId] = useState(DEFAULT_ACCOUNT_ID);
   const [bookOpen, setBookOpen] = useState(true);
+  // Price clicked in the order book (n makes a repeat click on the same price count again)
+  const [pickedPrice, setPickedPrice] = useState<{ price: number; n: number; symbol: string; size?: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [symbol, setSymbol] = useState(MARKETS[0].symbol);
   const [marketOpen, setMarketOpen] = useState(false);
@@ -93,17 +95,17 @@ export function TerminalPage() {
         <div className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? "xl:grid-cols-[minmax(0,1fr)_275px_296px]" : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
           <div className="flex min-w-0 flex-col gap-[10px] xl:col-start-1 xl:row-start-1">
             <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} feedStatus={ticks[market.symbol]?.feedStatus} />
-            <PriceChart market={market} />
+            <PriceChart market={market} onPickPrice={(price) => setPickedPrice({ price, n: Date.now(), symbol: market.symbol })} />
           </div>
 
           <div className={cn("min-w-0 xl:row-span-2 xl:row-start-1", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
-            <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} />
+            <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} pickedPrice={pickedPrice} />
           </div>
 
           {bookOpen && (
             <div className="min-w-0 xl:col-start-2 xl:row-start-1">
               {/* Keyed by symbol: grouping steps differ per market, so the book starts fresh on a switch. */}
-              <OrderBook key={market.symbol} market={market} />
+              <OrderBook key={market.symbol} market={market} onPickPrice={(price, size) => setPickedPrice({ price, size, n: Date.now(), symbol: market.symbol })} />
             </div>
           )}
 

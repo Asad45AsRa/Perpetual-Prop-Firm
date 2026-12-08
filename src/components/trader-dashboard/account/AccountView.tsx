@@ -50,7 +50,7 @@ export function AccountView() {
       <div id="acct-panel" role="tabpanel" aria-labelledby={`acct-tab-${tab}`}>
         {tab === "Equity & Live Positions" && <EquityTab accountName={account.name} live={live} />}
         {tab === "Stats & Discipline" && <StatsTab live={live} />}
-        {tab === "Trade Log" && <TradeLogTab trades={live ? closedTrades(live.fills) : undefined} />}
+        {tab === "Trade Log" && <TradeLogTab trades={live ? closedTrades(live.history?.trades ?? []) : undefined} loading={!!live && !live.history} />}
       </div>
     </div>
   );

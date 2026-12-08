@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Notifications } from "@/components/affiliate-dashboard/Notifications";
-import { UserMenu } from "@/components/affiliate-dashboard/UserMenu";
-import { LifetimePayoutsPill } from "@/components/trader-dashboard/TraderShell";
+
+import { LifetimePayoutsPill, SignedInUserMenu } from "@/components/trader-dashboard/TraderShell";
 import { TRADE_COLORS, fmtUsd, terminalAccounts, type TerminalAccount } from "./data";
 import { Divider, Ring, Stat } from "./ui";
+import { useMask } from "./TradingPrefs";
 
 /** Figma account switcher: Active / Inactive tabs, then one row per account (name + size · plan · split). */
 function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAccount; accounts: TerminalAccount[]; onSelect: (id: string) => void }) {
@@ -90,6 +91,7 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
 
 /** Figma top bar: account switcher, status, account stats, the three limit rings, payouts, bell and profile. */
 export function AccountBar({ account, accounts = terminalAccounts, onSelect, onMenu }: { account: TerminalAccount; accounts?: TerminalAccount[]; onSelect: (id: string) => void; onMenu: () => void }) {
+  const mask = useMask();
   return (
     <header className="relative flex flex-wrap items-center gap-[8px] border border-gold-accent/[0.13] bg-[#0a0805] px-[10px] py-[16px] md:h-[74px] md:flex-nowrap md:gap-[11px] md:px-[14px] md:py-0">
       {/* Figma glow rebuilt in CSS: warm light from the top centre, fading to the dark bar. */}
@@ -115,11 +117,11 @@ export function AccountBar({ account, accounts = terminalAccounts, onSelect, onM
       <div className="relative order-last flex w-full min-w-0 items-center gap-[12px] overflow-x-auto [scrollbar-width:none] md:order-none md:w-auto md:flex-1 md:px-[10px]">
         <Stat label="Oracle price" value={fmtUsd(account.oraclePrice)} />
         <Divider className="h-[43px]" />
-        <Stat label="Equity" value={fmtUsd(account.equity)} />
+        <Stat label="Equity" value={mask(fmtUsd(account.equity))} />
         <Divider className="h-[43px]" />
-        <Stat label="Available margin" value={fmtUsd(account.availableMargin)} />
+        <Stat label="Available margin" value={mask(fmtUsd(account.availableMargin))} />
         <Divider className="h-[43px]" />
-        <Stat label="Net realized P&L" value={fmtUsd(account.netRealizedPnl).replace("−$", "$-")} />
+        <Stat label="Net realized P&L" value={mask(fmtUsd(account.netRealizedPnl).replace("−$", "$-"))} />
         <Divider className="h-[43px]" />
         <Ring value={account.dailyLoss} color={TRADE_COLORS.blue} label="Daily Loss" />
         <Divider className="h-[43px]" />
@@ -131,7 +133,7 @@ export function AccountBar({ account, accounts = terminalAccounts, onSelect, onM
       <div className="relative ml-auto flex shrink-0 items-center gap-[9px]">
         <LifetimePayoutsPill />
         <Notifications />
-        <UserMenu />
+        <SignedInUserMenu />
       </div>
     </header>
   );
