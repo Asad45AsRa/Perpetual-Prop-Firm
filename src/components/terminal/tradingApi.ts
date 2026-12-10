@@ -41,6 +41,8 @@ export type ApiPosition = {
   leverage: number;
   margin: string;
   unrealizedPnl: string;
+  /** Approximate cross-margin estimate; null when the backend cannot trust one. */
+  liquidationPrice?: string | null;
   /** Start of the current position epoch (adding keeps it, a reversal starts a new one). */
   openedAt?: string | null;
 };

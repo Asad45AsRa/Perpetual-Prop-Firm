@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { Download, Maximize2, Minimize2 } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Download, Maximize2, Minimize2, Plus, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { cancelAllOrders, cancelOrder, closeAllPositions, closePosition, errorText, isLive, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
 import {
@@ -22,9 +22,9 @@ import {
 } from "./data";
 import { Checkbox, MarketIcon } from "./ui";
 import { ProtectionEditor, RestingOrderEditor } from "./OrderEditor";
-import { useConfirm, useTradingPrefs } from "./TradingPrefs";
+import { TradingPrefsDialog, useConfirm, useTradingPrefs } from "./TradingPrefs";
 
-type Column = { label: string; className?: string };
+type Column = { label: string; className?: string; header?: ReactNode };
 
 const MarketCell = ({ symbol = market.symbol, note }: { symbol?: string; note?: ReactNode }) => (
   <span className="flex items-center gap-[10px] text-white">
@@ -37,7 +37,7 @@ const SideCell = ({ side }: { side: Side }) => <span className={isLongSide(side)
 const Time = ({ children }: { children: ReactNode }) => <span className="text-white/50">{children}</span>;
 
 const EMPTY: Record<PositionTab, [string, string]> = {
-  "Active position": ["No open positions", "Your open positions will appear here."],
+  "Positions": ["No open positions", "Your open positions will appear here."],
   "Open orders": ["No open orders", "Your open orders will appear here."],
   "Trade history": ["No trades yet", "Your filled trades will appear here."],
   "Order history": ["No orders yet", "Your past orders will appear here."],
@@ -47,7 +47,11 @@ const EMPTY: Record<PositionTab, [string, string]> = {
 /** Real account data (backend). `null` keeps the demo tables. */
 export type PanelData = { positions: ApiPosition[]; orders: ApiOrder[]; fills: ApiFill[]; history: ApiOrder[]; funding: ApiFunding[]; refresh: () => void };
 
-const utc = (iso: string) => iso.slice(0, 16).replace("T", " ");
+/** "2026-12-09T15:25:59.123Z" -> "09 Dec, 15:25:59" (UTC). */
+const utc = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : `${String(d.getUTCDate()).padStart(2, "0")} ${d.toLocaleString("en-US", { month: "short", timeZone: "UTC" })}, ${d.toISOString().slice(11, 19)}`;
+};
 const ORDER_TYPE: Record<ApiOrder["type"], string> = { MARKET: "Market", LIMIT: "Limit", STOP_MARKET: "Stop market", STOP_LIMIT: "Stop limit", TAKE_PROFIT: "Take profit", STOP_LOSS: "Stop loss" };
 const sideOf = (s: "BUY" | "SELL"): Side => (s === "BUY" ? "Buy" : "Sell");
 /** Final status from the committed lifecycle: an expired order is stored as CANCELED + lifecycle EXPIRED. */
@@ -55,42 +59,87 @@ const finalStatus = (o: ApiOrder) =>
   o.status === "FILLED" ? "Filled" : o.status === "REJECTED" ? "Rejected" : o.status === "CANCELED" ? (o.lifecycle === "EXPIRED" || o.cancelReason === "EXPIRED" ? "Expired" : "Cancelled") : o.status === "PARTIALLY_FILLED" ? "Partial" : "Open";
 
 type Editing = { kind: "position"; symbol: string } | { kind: "order"; id: string } | null;
-type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; canceling: string | null; onCancel: (orderId: string) => void; onEdit: (e: Editing) => void };
+type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; onCloseAll: () => void; canceling: string | null; onCancel: (orderId: string) => void; onEdit: (e: Editing) => void };
 
-function liveTable(tab: PositionTab, { data, symbol, closing, onClose, canceling, onCancel, onEdit }: Live): { columns: Column[]; rows: ReactNode[][] } {
+function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAll, canceling, onCancel, onEdit }: Live): { columns: Column[]; rows: ReactNode[][] } {
   const keep = <T extends { symbol: string }>(rows: T[]) => (symbol ? rows.filter((r) => r.symbol === symbol) : rows);
   const typeOfOrder = new Map(data.history.map((o) => [o.id, ORDER_TYPE[o.type]]));
   switch (tab) {
-    case "Active position":
+    case "Positions": {
+      const rows = keep(data.positions);
       return {
-        columns: ["Market", "Position value", "Entry price", "Mark price", "Unrealized P&L", "Risk stop", "TP / SL", "Actions"].map((label) => ({ label })),
-        rows: data.positions.map((p) => {
+        columns: [
+          ...["Market", "Side", "Size", "Position value", "Entry price", "Mark price", "Est. liq. price", "Unrealized P&L", "Margin", "TP / SL"].map((label) => ({ label })),
+          {
+            label: "Close all",
+            header:
+              rows.length > 0 ? (
+                <button type="button" onClick={onCloseAll} className="text-white/70 hover:text-trade-short">
+                  Close all
+                </button>
+              ) : (
+                "Close all"
+              ),
+          },
+        ],
+        rows: rows.map((p) => {
           const exits = data.orders.filter((o) => o.symbol === p.symbol && (o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS") && o.triggerPrice);
           const tp = exits.find((o) => o.type === "TAKE_PROFIT");
           const sl = exits.find((o) => o.type === "STOP_LOSS");
           const pnl = Number(p.unrealizedPnl);
+          const margin = Number(p.margin);
+          const roe = margin > 0 ? (pnl / margin) * 100 : 0;
+          const long = p.side === "LONG";
           return [
-            <MarketCell key="m" symbol={p.symbol} note={<span className={cn("text-[12px]", p.side === "LONG" ? "text-trade-long" : "text-trade-short")}>{p.side === "LONG" ? "Long" : "Short"} {p.leverage}×</span>} />,
+            <MarketCell key="m" symbol={p.symbol} />,
+            <span key="s" className={cn("px-[8px] py-[4px] text-[12px]", long ? "bg-trade-long/15 text-trade-long" : "bg-trade-short/15 text-trade-short")}>
+              {long ? "Long" : "Short"} {p.leverage}×
+            </span>,
+            fmtNum(Number(p.size), 5),
             fmtUsd(Number(p.notional)),
             fmtNum(Number(p.entryPrice)),
             fmtNum(Number(p.markPrice)),
-            <span key="p" className={pnl < 0 ? "text-trade-short" : "text-trade-long"}>
-              {fmtUsd(pnl)}
+            // Cross margin: an approximate estimate from the backend, "—" when it cannot be trusted
+            p.liquidationPrice ? fmtNum(Number(p.liquidationPrice)) : "—",
+            <span key="p" className="flex flex-col leading-[1.3]">
+              <span className={pnl < 0 ? "text-trade-short" : pnl > 0 ? "text-trade-long" : "text-white"}>{fmtUsd(pnl)}</span>
+              <span className="text-[11px] text-white/50">
+                {roe >= 0 ? "+" : ""}
+                {roe.toFixed(2)}%
+              </span>
             </span>,
-            // The backend closes positions on a daily / max drawdown breach at account level (cross margin); there is no per-position stop price.
-            "—",
-            <span key="tpsl" className="flex items-center gap-[10px]">
-              {tp || sl ? [tp && `TP ${fmtNum(Number(tp.triggerPrice))}${tp.exitExecution === "LIMIT" ? " (limit)" : ""}`, sl && `SL ${fmtNum(Number(sl.triggerPrice))}${sl.exitExecution === "LIMIT" ? " (limit)" : ""}`].filter(Boolean).join(" / ") : "—"}
-              <button type="button" onClick={() => onEdit({ kind: "position", symbol: p.symbol })} className="text-[12px] text-gold-accent hover:underline" aria-label={`${tp || sl ? "Edit" : "Add"} TP / SL for ${p.symbol}`}>
-                {tp || sl ? "Edit" : "Add"}
+            <span key="mg" className="flex flex-col leading-[1.3]">
+              <span>{fmtUsd(margin)}</span>
+              <span className="text-[11px] text-white/50">Cross</span>
+            </span>,
+            tp || sl ? (
+              <span key="tpsl" className="flex items-center gap-[10px] text-[12px]">
+                <span className="flex flex-col leading-[1.3]">
+                  {tp && <span className="text-trade-long">TP {fmtNum(Number(tp.triggerPrice))}{tp.exitExecution === "LIMIT" ? " · limit" : ""}</span>}
+                  {sl && <span className="text-trade-short">SL {fmtNum(Number(sl.triggerPrice))}{sl.exitExecution === "LIMIT" ? " · limit" : ""}</span>}
+                </span>
+                <button type="button" onClick={() => onEdit({ kind: "position", symbol: p.symbol })} className="text-gold-accent hover:underline" aria-label={`Edit TP / SL for ${p.symbol}`}>
+                  Edit
+                </button>
+              </span>
+            ) : (
+              <button
+                key="tpsl"
+                type="button"
+                onClick={() => onEdit({ kind: "position", symbol: p.symbol })}
+                aria-label={`Add TP / SL for ${p.symbol}`}
+                className="flex items-center gap-[4px] border border-gold-accent/30 px-[8px] py-[4px] text-[12px] text-gold-accent hover:bg-gold-accent/10"
+              >
+                <Plus aria-hidden className="h-[12px] w-[12px]" /> TP / SL
               </button>
-            </span>,
-            <button key="a" type="button" disabled={closing === p.symbol} onClick={() => onClose(p.symbol)} className="text-[12px] text-trade-short disabled:opacity-50">
+            ),
+            <button key="a" type="button" disabled={closing === p.symbol} onClick={() => onClose(p.symbol)} className="h-[34px] bg-white/[0.06] px-[16px] text-[12px] text-white hover:bg-white/10 disabled:opacity-50">
               {closing === p.symbol ? "Closing…" : "Close"}
             </button>,
           ];
         }),
       };
+    }
     case "Open orders":
       return {
         columns: ["Market", "Side", "Size", "Time (UTC)", "Type", "Price", "Trigger", "TP / SL", "Reduce only", "Status", "Actions"].map((label) => ({ label })),
@@ -186,7 +235,7 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, canceling
 
 function tableFor(tab: PositionTab): { columns: Column[]; rows: ReactNode[][] } {
   switch (tab) {
-    case "Active position":
+    case "Positions":
       return {
         columns: ["Market", "Position value", "Entry price", "Mark price", "Unrealized P&L", "Risk stop", "TP / SL", "Actions"].map((label) => ({ label })),
         rows: [],
@@ -255,8 +304,10 @@ function tableFor(tab: PositionTab): { columns: Column[]; rows: ReactNode[][] } 
 
 /** Figma bottom panel: five tabs, market filter, expand; each tab is a table with its own empty state. */
 export function PositionsPanel({ account, market: current, data = null }: { account?: TerminalAccount | LiveAccount; market?: Market; data?: PanelData | null }) {
-  const [tab, setTab] = useState<PositionTab>("Active position");
-  const [currentOnly, setCurrentOnly] = useState(true);
+  const [tab, setTab] = useState<PositionTab>("Positions");
+  const [currentOnly, setCurrentOnly] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const tableRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [closing, setClosing] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<string | null>(null);
@@ -337,17 +388,31 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       setNotice(errorText(e));
     }
   };
-  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly && tab !== "Active position" ? (current?.symbol ?? null) : null, closing, onClose: (sym) => void onClose(sym), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing }) : tableFor(tab);
+  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly ? (current?.symbol ?? null) : null, closing, onClose: (sym) => void onClose(sym), onCloseAll: () => void onCloseAll(), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing }) : tableFor(tab);
   // The edited row can disappear (filled, cancelled, closed): the editor then closes itself
   const editPos = editing?.kind === "position" ? data?.positions.find((p) => p.symbol === editing.symbol) : undefined;
   const editOrder = editing?.kind === "order" ? data?.orders.find((o) => o.id === editing.id) : undefined;
   const hasOpenOrders = data ? data.orders.length > 0 : openOrders.length > 0;
   const [emptyTitle, emptyText] = EMPTY[tab];
+  // Download: the table exactly as shown (header + rows), one CSV line per row
+  const downloadCsv = () => {
+    const el = tableRef.current;
+    if (!el) return;
+    const q = (v: string) => `"${v.replace(/\s+/g, " ").trim().replace(/"/g, '""')}"`;
+    const lines = [...el.querySelectorAll('[role="row"]')].map((r) => [...r.children].map((c) => q((c as HTMLElement).innerText)).join(","));
+    const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${tab.toLowerCase().replace(/\s+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   const grid = { gridTemplateColumns: `repeat(${columns.length}, minmax(max-content, 1fr))` };
 
   return (
     <section aria-label="Positions and history" className={cn("flex flex-col bg-gold-accent/[0.09]", expanded ? "min-h-[880px]" : "min-h-[618px]")}>
       {confirmDialog}
+      <TradingPrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
       <div className="flex h-[45px] shrink-0 items-center border-b border-white/[0.06]">
         <div role="tablist" aria-label="Positions" className="flex h-full min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
           {POSITION_TABS.map((t) => (
@@ -363,22 +428,23 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
               )}
             >
               {t}
+              {t === "Positions" && data && data.positions.length > 0 && <sup className="ml-[3px] text-[10px] text-gold-accent">{data.positions.length}</sup>}
             </button>
           ))}
         </div>
         <div className="hidden shrink-0 items-center gap-[16px] pr-[13px] md:flex">
-          <Checkbox checked={currentOnly} onChange={setCurrentOnly} label="Current market only" size="text-[10px]" />
-          <span className="whitespace-nowrap text-[10px] text-white/50">{tab === "Active position" ? "All markets · selected account" : `${current?.symbol ?? "BTC"} / USD`}</span>
-          {tab === "Active position" && data && data.positions.length > 0 && (
-            <button type="button" onClick={() => void onCloseAll()} className="text-[10px] text-trade-short">
-              Close all
-            </button>
-          )}
+          <Checkbox checked={currentOnly} onChange={setCurrentOnly} label={`${current?.symbol ?? "BTC"} only`} size="text-[10px]" />
           {tab === "Open orders" && hasOpenOrders && (
             <button type="button" onClick={() => void onCancelAll()} className="text-[10px] text-trade-short">
               Cancel all
             </button>
           )}
+          <button type="button" onClick={() => setPrefsOpen(true)} aria-label="Trading preferences" aria-haspopup="dialog" className="text-white/70 hover:text-white">
+            <SlidersHorizontal className="h-[16px] w-[16px]" />
+          </button>
+          <button type="button" onClick={downloadCsv} disabled={rows.length === 0} aria-label={`Download ${tab} as CSV`} className="text-white/70 hover:text-white disabled:opacity-30">
+            <Download className="h-[16px] w-[16px]" />
+          </button>
           <button type="button" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? "Collapse panel" : "Expand panel"} className="text-white/70 hover:text-white">
             {expanded ? <Minimize2 className="h-[16px] w-[16px]" /> : <Maximize2 className="h-[16px] w-[16px]" />}
           </button>
@@ -390,7 +456,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
           {notice}
         </p>
       )}
-      {liveAccount && data && editPos && tab === "Active position" && (
+      {liveAccount && data && editPos && tab === "Positions" && (
         <ProtectionEditor
           key={editPos.symbol}
           accountId={liveAccount.id}
@@ -404,7 +470,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
 
       {/* One grid for header + rows so columns size to their widest cell and stay aligned; wide tables scroll sideways. */}
       <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
-        <div role="table" aria-label={tab} className="grid min-w-full" style={grid}>
+        <div ref={tableRef} role="table" aria-label={tab} className="grid min-w-full" style={grid}>
           <div role="row" className="contents">
             {columns.map((c, j) => (
               <span
@@ -417,7 +483,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
                   c.className,
                 )}
               >
-                {c.label}
+                {c.header ?? c.label}
               </span>
             ))}
           </div>

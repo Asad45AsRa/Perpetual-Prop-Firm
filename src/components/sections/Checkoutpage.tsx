@@ -36,7 +36,7 @@ const PLANS = [
     label: "75×",
     multiplier: 75,
     challenge: true,
-    rules: { profitTarget: "10%", maxLoss: "6%", dailyLoss: "3%", profitSplit: "80%" }, // TODO: cashed Flex se confirm
+    rules: { profitTarget: "8%", maxLoss: "7%", dailyLoss: "4%", profitSplit: "80%" }, // relaxed target, wider limits
     tag: "Trader favorite",
     icon: "/images/checked/BreezeDefaultIcon.svg",
     iconGolden: "/images/checked/BreezeGoldenIcon.svg",
@@ -47,7 +47,7 @@ const PLANS = [
     label: "35×",
     multiplier: 35,
     challenge: false,
-    rules: { profitTarget: "10%", maxLoss: "6%", dailyLoss: "3%", profitSplit: "80%" }, // TODO: cashed Instant se confirm
+    rules: { profitTarget: "None", maxLoss: "6%", dailyLoss: "3%", profitSplit: "80%" }, // funded at once: no profit target
     tag: "Immediate funding",
     icon: "/images/checked/InstantDefaultIcon.svg", // file ka exact naam check karna
     iconGolden: "/images/checked/Instant Golden Icon.svg",
@@ -65,13 +65,14 @@ const PLANS = [
   },
 ] as const;
 
-const PROFIT_TARGETS = ["6%", "8%", "10%", "12%"];
-const DAILY_LOSS = ["3%", "4%", "5%", "6%"];
-const DRAWDOWN = ["3%", "4%", "5%", "6%"];
-const PROFIT_SPLITS = ["70%", "80%", "90%"];
+// Capital Your Way choices: target 8 / 10 / 12 %, daily loss 2-5 %, max loss 3-8 %, split 80 / 85 / 90 %
+const PROFIT_TARGETS = ["8%", "10%", "12%"];
+const DAILY_LOSS = ["2%", "3%", "4%", "5%"];
+const DRAWDOWN = ["3%", "4%", "5%", "6%", "7%", "8%"];
+const PROFIT_SPLITS = ["80%", "85%", "90%"];
 
-const PRESETS = [5, 100, 1000, 1500];
-const MIN_AMOUNT = 5;
+const PRESETS = [25, 100, 500, 1000, 1500];
+const MIN_AMOUNT = 25;
 const MAX_AMOUNT = 1500;
 
 
@@ -302,13 +303,13 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
   const [agreed, setAgreed] = useState(false);
   const [needsAgreement, setNeedsAgreement] = useState(false);
 
-  const [planId, setPlanId] = useState<(typeof PLANS)[number]["id"]>("custom");
-  const [amount, setAmount] = useState(5);
+  const [planId, setPlanId] = useState<(typeof PLANS)[number]["id"]>("breeze");
+  const [amount, setAmount] = useState(100);
 
-  const [profitTarget, setProfitTarget] = useState("8%");
-  const [dailyLoss, setDailyLoss] = useState("5%");
-  const [drawdown, setDrawdown] = useState("4%");
-  const [profitSplit, setProfitSplit] = useState("90%");
+  const [profitTarget, setProfitTarget] = useState("10%");
+  const [dailyLoss, setDailyLoss] = useState("3%");
+  const [drawdown, setDrawdown] = useState("6%");
+  const [profitSplit, setProfitSplit] = useState("80%");
 
   const plan = PLANS.find((p) => p.id === planId)!;
   const isCustom = planId === "custom";
@@ -332,8 +333,8 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
     setAmount(Math.min(MAX_AMOUNT, Math.max(MIN_AMOUNT, snapped || MIN_AMOUNT)));
   };
 
-  // Preset buttons add karte hain: $5 x3 = 15, $100 x2 = 200
-  const addAmount = (n: number) => setClamped(amount + n);
+  // Preset buttons pick that payment amount
+  const addAmount = (n: number) => setClamped(n);
 
   const sliderFill = ((amount - MIN_AMOUNT) / (MAX_AMOUNT - MIN_AMOUNT)) * 100;
 
@@ -656,7 +657,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                   />
                   <Stat
                     label="Payout frequency"
-                    value="One per account every 24 hours"
+                    value="One every 24 hours · $20 minimum"
                     className="max-lg:col-span-2 max-lg:[&>span:last-child]:text-[15px]"
                   />
                 </div>

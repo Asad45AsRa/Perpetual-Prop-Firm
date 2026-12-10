@@ -150,7 +150,7 @@ export type Candle = { time: number; open: number; high: number; low: number; cl
 
 /* ---------- Bottom tables ---------- */
 
-export const POSITION_TABS = ["Active position", "Open orders", "Trade history", "Order history", "Funding history"] as const;
+export const POSITION_TABS = ["Positions", "Open orders", "Trade history", "Order history", "Funding history"] as const;
 export type PositionTab = (typeof POSITION_TABS)[number];
 
 export type Side = "Long" | "Short" | "Buy" | "Sell";

@@ -163,8 +163,8 @@ export function OrderForm({
   const [tab, setTab] = useState<Tab>("Market");
   const [stopKind, setStopKind] = useState<(typeof STOP_KINDS)[number]>("Stop market");
   const [triggerText, setTriggerText] = useState("");
-  // Spec: the selected leverage starts at min(3x, maximum available). The account plan can lower the maximum (see planCap).
-  const [levPick, setLevPick] = useState<number>(Math.min(3, market.maxLeverage));
+  // Default leverage 10x, capped by the market / plan maximum below (the pick must not read the placeholder market, whose maximum is 1 until prices load).
+  const [levPick, setLevPick] = useState<number>(10);
   const [planCap, setPlanCap] = useState<number | null>(null);
   const [expiry, setExpiry] = useState<LimitExpiry>("GTC");
   const [postOnly, setPostOnly] = useState(false);
@@ -406,9 +406,9 @@ export function OrderForm({
       <div className="flex flex-col gap-[14px] px-[16px] pt-[16px]">
         {/* Margin mode + leverage + settings (layout after the client's reference) */}
         <div className="flex items-center gap-[8px]">
-          {/* shortcut: only cross margin exists; isolated arrives with the backend. */}
-          <span className="flex h-[38px] items-center justify-between bg-gold-accent/10 px-[12px] text-[13px] text-white flex-1">
-            Cross <ChevronDown aria-hidden className="h-[13px] w-[13px] text-white/50" />
+          {/* Margin mode: cross only, shown as a plain label */}
+          <span aria-label="Margin mode: Cross" className="flex h-[38px] flex-1 items-center bg-gold-accent/10 px-[12px] text-[13px] text-white">
+            Cross
           </span>
           <button type="button" onClick={() => setLeverageOpen(true)} aria-haspopup="dialog" aria-label={`Leverage ${leverage}×`} className="flex h-[38px] items-center justify-between bg-gold-accent/10 px-[12px] text-[13px] text-white flex-1 hover:bg-gold-accent/15">
             {leverage}× <ChevronDown aria-hidden className="h-[13px] w-[13px] text-white/50" />
