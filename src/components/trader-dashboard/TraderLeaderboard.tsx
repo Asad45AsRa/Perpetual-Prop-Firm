@@ -1,8 +1,17 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Panel } from "@/components/affiliate-dashboard/Panel";
 import { Avatar, LeaderboardHeader } from "@/components/affiliate-dashboard/Leaderboard";
-import { TRADER_BASE, traderLeaderboard, type TraderRow } from "./data";
+import { TRADER_BASE, type TraderRow } from "./data";
+import { useLeaderboard, type LeaderRow } from "./leaderboardApi";
+import { DEFAULT_AVATAR } from "./traderApi";
+
+const usd = (v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+const vol = (v: number) => (v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(1)}K` : `$${Math.round(v)}`);
+const toRow = (r: LeaderRow): TraderRow => ({ rank: r.rank, name: r.name, avatar: r.avatar ?? DEFAULT_AVATAR, pnl: usd(r.pnl), winRate: r.winRatePct == null ? "—" : `${r.winRatePct.toFixed(2)}%`, volume: vol(r.volume), trades: r.trades });
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 const COLS = {
   card: "grid grid-cols-[44px_minmax(96px,1fr)_76px_64px_60px_40px] items-center gap-x-[6px]",
@@ -36,7 +45,13 @@ function Row({ t, you, cols }: { t: TraderRow; you?: boolean; cols: string }) {
  * `page` = full-width "Top Performers" page (bigger podium, all rows); default = Home card (top 3 + View Leaderboard).
  */
 export function TraderLeaderboard({ page }: { page?: boolean }) {
-  const { period, podium, rows, you } = traderLeaderboard;
+  // Live ranking (GET /trading/leaderboard): podium = top 3, table from 4th place, plus your own position
+  const { data, isPending } = useLeaderboard();
+  const all = data?.rows ?? [];
+  const period = data ? `${day(data.period.from)} – ${day(data.period.to)}, ${new Date(data.period.to).getFullYear()}` : "Last 15 days";
+  const podium = [all[1], all[0], all[2]].flatMap((r, i) => (r ? [{ place: [2, 1, 3][i], name: r.name, avatar: r.avatar ?? DEFAULT_AVATAR, earning: usd(r.pnl) }] : []));
+  const rows = all.slice(3).map(toRow);
+  const you = data?.you ? toRow(data.you) : null;
   const cols = page ? COLS.page : COLS.card;
   const shown = page ? rows : rows.slice(0, 3);
 
@@ -60,10 +75,13 @@ export function TraderLeaderboard({ page }: { page?: boolean }) {
               <Row key={t.rank} t={t} cols={cols} />
             ))}
           </ol>
+          {all.length <= 3 && (
+            <p className="px-[16px] py-[14px] text-[12px] text-white/40">{isPending ? "Loading the ranking…" : all.length ? "No more traders ranked in this period." : "No closed trades in the last 15 days yet."}</p>
+          )}
 
           <p className="mt-[20px] px-[16px] text-[12px] leading-[1.3] text-white/30">Your position</p>
           <ol className="mt-[10px] px-[4px]">
-            <Row t={you} you cols={cols} />
+            {you ? <Row t={you} you cols={cols} /> : <li className="px-[16px] py-[10px] text-[12px] text-white/40">Close a trade to get ranked.</li>}
           </ol>
         </div>
       </div>

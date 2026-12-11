@@ -30,7 +30,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       </div>
 
       <div className="flex shrink-0 items-center gap-[9px]">
-        <Notifications />
+        <Notifications source="affiliate" />
         <SignedInUserMenu />
       </div>
     </header>

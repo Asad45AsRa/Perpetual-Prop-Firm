@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError, api } from "@/lib/api";
+import { errorText } from "@/components/terminal/tradingApi";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -72,6 +75,9 @@ const DRAWDOWN = ["3%", "4%", "5%", "6%", "7%", "8%"];
 const PROFIT_SPLITS = ["80%", "85%", "90%"];
 
 const PRESETS = [25, 100, 500, 1000, 1500];
+
+// Backend checkout product of each card (GET /payments/products)
+const PRODUCT_KEY = { elite: "ELITE", breeze: "BREEZE", instant: "INSTANT", custom: "CUSTOM" } as const;
 const MIN_AMOUNT = 25;
 const MAX_AMOUNT = 1500;
 
@@ -98,9 +104,6 @@ const money = (n: number) =>
 const moneyWhole = (n: number) =>
   `$${Math.round(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
-// integer percent se floor nikalta hai (float error se bachne ke liye)
-const floorOf = (balance: number, s: string) =>
-  Math.round((balance * (100 - parseFloat(s))) / 100);
 
 /* ------------------------------------------------------------------ */
 /* Small UI pieces                                                     */
@@ -311,6 +314,20 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
   const [drawdown, setDrawdown] = useState("6%");
   const [profitSplit, setProfitSplit] = useState("80%");
 
+  // The home page links here with its selection (?plan=&amount=&pt=&dl=&ml=&split=)
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const pick = PLANS.find((x) => x.id === q.get("plan"));
+    if (pick) setPlanId(pick.id);
+    const a = Number(q.get("amount"));
+    if (Number.isInteger(a) && a >= MIN_AMOUNT && a <= MAX_AMOUNT) setAmount(a);
+    const opt = (v: string | null, list: readonly string[], set: (x: string) => void) => v && list.includes(`${v}%`) && set(`${v}%`);
+    opt(q.get("pt"), PROFIT_TARGETS, setProfitTarget);
+    opt(q.get("dl"), DAILY_LOSS, setDailyLoss);
+    opt(q.get("ml"), DRAWDOWN, setDrawdown);
+    opt(q.get("split"), PROFIT_SPLITS, setProfitSplit);
+  }, []);
+
   const plan = PLANS.find((p) => p.id === planId)!;
   const isCustom = planId === "custom";
   // Custom par dropdowns ki values, baqi plans par un ki apni fixed rules
@@ -322,21 +339,107 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
   } = isCustom
       ? { profitTarget, maxLoss: drawdown, dailyLoss, profitSplit }
       : plan.rules!;
-  const balance = amount * plan.multiplier;
+  // Products, fee range / step and limits from the backend (GET /payments/products): disabled products are hidden and the
+  // fee range follows the per-account ceiling. The page never prices anything itself (QA CHK-09).
+  const productsQ = useQuery({
+    queryKey: ["payments", "products"],
+    queryFn: () => api<{ payment: { min: number; max: number; step: number }; products: { key: string; maxFee: number | { min: number; max: number } }[] }>("/payments/products"),
+    staleTime: 60_000,
+  });
+  const catalog = productsQ.data;
+  const visiblePlans = catalog ? PLANS.filter((x) => catalog.products.some((c) => c.key === PRODUCT_KEY[x.id])) : PLANS;
+  useEffect(() => {
+    if (catalog && !visiblePlans.some((x) => x.id === planId) && visiblePlans[0]) setPlanId(visiblePlans[0].id);
+  }, [catalog, visiblePlans, planId]);
+
+  // What the backend sells for this choice (POST /payments/quote): the server's multiplier, account size, floors and limits.
+  // Only these numbers are shown for the selection; a stale answer (older selection) is ignored.
+  const product = PRODUCT_KEY[planId];
+  const custom = isCustom ? { profitTargetPct: parseFloat(profitTarget), dailyLossPct: parseFloat(dailyLoss), maxDrawdownPct: parseFloat(drawdown), profitSplitPct: parseFloat(profitSplit) } : undefined;
+  const quoteKey = JSON.stringify({ product, amount, custom });
+  type QuoteLimits = { minFee: number; maxFee: number; feeStep: number; maxAccountSize: number };
+  const [quote, setQuote] = useState<{ key: string; multiplier: number; fundingAmount: number; initialDailyFloor: number; staticFloor: number; limits: QuoteLimits } | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  // ACCOUNT_SIZE_LIMIT says which fee fits: offered as a one-click fix (never applied silently)
+  const [ceilingFee, setCeilingFee] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const t = setTimeout(() => {
+      api<{ multiplier: number; fundingAmount: number; initialDailyFloor: number; staticFloor: number; limits: QuoteLimits }>("/payments/quote", { method: "POST", body: JSON.parse(quoteKey) })
+        .then((q) => {
+          if (!alive) return;
+          setQuote({ key: quoteKey, ...q });
+          setQuoteError(null);
+          setCeilingFee(null);
+        })
+        .catch((e) => {
+          if (!alive) return;
+          setQuoteError(errorText(e));
+          const fit = e instanceof ApiError ? (e.details as { maxFee?: number } | undefined)?.maxFee : undefined;
+          setCeilingFee(typeof fit === "number" ? fit : null);
+        });
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [quoteKey]);
+  const q = quote?.key === quoteKey ? quote : null;
+  const multiplier = q?.multiplier ?? plan.multiplier;
+  const balance = q?.fundingAmount ?? 0;
+  // Server numbers only: "…" while the quote for the current selection is on its way
+  const sized = (v: number | undefined, f: (n: number) => string) => (q && v !== undefined ? f(v) : quoteError ? "—" : "…");
+  // Fee range of the selected product (the quote's exact limit wins; Capital Your Way depends on the choices)
+  const listed = catalog?.products.find((c) => c.key === product)?.maxFee;
+  const minFee = catalog?.payment.min ?? MIN_AMOUNT;
+  const feeStep = catalog?.payment.step ?? 1;
+  const maxFee = q?.limits.maxFee ?? (typeof listed === "number" ? listed : (listed?.max ?? MAX_AMOUNT));
   const discount = 0; // coupon logic yahan connect karna
   const total = Math.max(amount - discount, 0);
 
-  const STEP = 5;
+  // Checkout (dashboard). With the backend's local free-checkout switch the account is created at once;
+  // otherwise the trader is sent to the crypto payment page.
+  const queryClient = useQueryClient();
+  const [buying, setBuying] = useState(false);
+  const [bought, setBought] = useState<{ name: string; size: number; stage: string } | null>(null);
+  const [buyError, setBuyError] = useState<string | null>(null);
+  const getFunded = async () => {
+    if (!agreed) return setNeedsAgreement(true);
+    setBuying(true);
+    setBuyError(null);
+    setBought(null);
+    try {
+      const res = await api<{ free: boolean; invoiceUrl?: string; account?: { id: string; stage: string; startingBalance: string } }>("/payments/checkout", {
+        method: "POST",
+        body: { product, amount, ...(custom ? { custom } : {}) },
+      });
+      if (res.free && res.account) {
+        setBought({ name: `Account #PE-${res.account.id.slice(-4).toUpperCase()}`, size: Number(res.account.startingBalance), stage: res.account.stage });
+        // Terminal + dashboard account lists
+        await queryClient.invalidateQueries({ queryKey: ["trading", "accounts"] });
+      } else if (res.invoiceUrl) {
+        window.location.href = res.invoiceUrl;
+      }
+    } catch (e) {
+      setBuyError(errorText(e));
+    } finally {
+      setBuying(false);
+    }
+  };
+
+  // Any whole dollar from $25 to $1,500
+  const STEP = 1;
 
   const setClamped = (n: number) => {
-    const snapped = Math.round(n / STEP) * STEP; // nearest multiple of 5
-    setAmount(Math.min(MAX_AMOUNT, Math.max(MIN_AMOUNT, snapped || MIN_AMOUNT)));
+    const step = Math.max(STEP, feeStep);
+    const snapped = minFee + Math.round(((n || minFee) - minFee) / step) * step;
+    setAmount(Math.min(catalog?.payment.max ?? MAX_AMOUNT, Math.max(minFee, snapped)));
   };
 
   // Preset buttons pick that payment amount
   const addAmount = (n: number) => setClamped(n);
 
-  const sliderFill = ((amount - MIN_AMOUNT) / (MAX_AMOUNT - MIN_AMOUNT)) * 100;
+  const sliderFill = Math.min(100, ((amount - minFee) / Math.max(1, maxFee - minFee)) * 100);
 
   const Root = embedded ? "div" : "main";
 
@@ -387,7 +490,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
               <div>
                 <p className="text-[11px] leading-4 text-white/30">Account Balance</p>
                 <p className="mt-1.5 text-[26px] leading-[28px] text-white">
-                  {moneyWhole(balance)}
+                  {sized(q?.fundingAmount, moneyWhole)}
                 </p>
               </div>
             </div>
@@ -397,7 +500,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
               </span>
               <span className="flex items-center gap-1.5">
                 <CheckBadge />
-                {plan.multiplier}× trading capital
+                {multiplier}× trading capital
               </span>
             </div>
 
@@ -436,9 +539,10 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
 
             {/* Dashboard has a 256px sidebar, so 4 columns only fit from xl; the homepage is full width. */}
             <div className={cn("mt-4 grid gap-3 sm:grid-cols-2", embedded ? "xl:grid-cols-4" : "lg:grid-cols-4")}>
-              {PLANS.map((p) => {
+              {visiblePlans.map((p) => {
                 const selected = p.id === planId;
-                const price = amount * p.multiplier;
+                // Selected card: the server quote. Other cards: their fixed multiplier (Capital Your Way: once selected)
+                const price = p.id === planId ? balance : amount * p.multiplier;
                 return (
                   <button
                     key={p.id}
@@ -549,8 +653,8 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                   <input
                     type="number"
                     inputMode="numeric"
-                    min={MIN_AMOUNT}
-                    max={MAX_AMOUNT}
+                    min={minFee}
+                    max={maxFee}
                     step={STEP}
                     value={amount}
                     onChange={(e) => setClamped(Number(e.target.value))}
@@ -579,8 +683,8 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
               <div className="min-w-0 flex-1">
                 <input
                   type="range"
-                  min={MIN_AMOUNT}
-                  max={MAX_AMOUNT}
+                  min={minFee}
+                  max={maxFee}
                   step={STEP}
                   value={amount}
                   onChange={(e) => setClamped(Number(e.target.value))}
@@ -593,9 +697,19 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
     [&::-moz-range-thumb]:h-3.5 [&::-moz-range-thumb]:w-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white"
                 />
                 <div className="mt-3 flex justify-between text-[10px] leading-3 text-white/40">
-                  <span>${MIN_AMOUNT}</span>
-                  <span>${MAX_AMOUNT.toLocaleString("en-US")}</span>
+                  <span>${minFee}</span>
+                  <span>${maxFee.toLocaleString("en-US")}</span>
                 </div>
+                {quoteError && (
+                  <p role="alert" className="mt-2 text-[11px] text-[#E5484D]">
+                    {quoteError}
+                    {ceilingFee !== null && ceilingFee < amount && (
+                      <button type="button" onClick={() => setClamped(ceilingFee)} className="ml-2 underline underline-offset-2">
+                        Use ${ceilingFee.toLocaleString("en-US")}
+                      </button>
+                    )}
+                  </p>
+                )}
               </div>
             </Panel>
           </div>
@@ -634,7 +748,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                   <Stat label="Daily loss limit" value={r.dailyLoss} className={cn(H, LV)} />
                   <Stat
                     label="Initial daily equity floor"
-                    value={moneyWhole(floorOf(balance, r.dailyLoss))}
+                    value={sized(q?.initialDailyFloor, moneyWhole)}
                     className="max-lg:hidden"
                   />
                 </div>
@@ -646,7 +760,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                 <div className="grid grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1.6fr]">
                   <Stat
                     label="Static equity floor"
-                    value={moneyWhole(floorOf(balance, r.maxLoss))}
+                    value={sized(q?.staticFloor, moneyWhole)}
                     className={cn(V, H)}
                   />
                   <Stat label="Minimum days" value="0" className={cn(H, LV)} />
@@ -675,9 +789,9 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                   <div className="border border-white/[0.06] bg-white/[0.03]">
                     <div className="px-5 pb-4 pt-4">
                       <p className="text-[11px] leading-4 text-white/40">You&apos;ll Trade With</p>
-                      <p className="mt-1 text-[30px] leading-[36px] tracking-[-0.02em] text-white">{money(balance)}</p>
+                      <p className="mt-1 text-[30px] leading-[36px] tracking-[-0.02em] text-white">{sized(q?.fundingAmount, money)}</p>
                       <p className="mt-1.5 text-[10px] leading-4 text-white/50">
-                        {plan.multiplier}× on your {money(amount)} payment · {plan.name}
+                        {multiplier}× on your {money(amount)} payment · {plan.name}
                       </p>
                     </div>
                     <div className="grid gap-4 border-t border-white/[0.06] px-5 pb-5 pt-4 sm:grid-cols-2">
@@ -734,15 +848,36 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                   <button
                     type="button"
                     // Figma keeps the button white; without the agreement it explains instead of submitting.
-                    onClick={() => !agreed && setNeedsAgreement(true)}
+                    onClick={() => void getFunded()}
+                    disabled={buying || !!quoteError}
                     className="mt-5 flex h-[44px] w-full items-center justify-center bg-white text-[14px] text-black outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[#99804A] disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Get Funded
+                    {buying ? "Creating your account…" : "Get Funded"}
                   </button>
                   {needsAgreement && (
                     <p role="alert" className="mt-2 text-[11px] text-[#E5484D]">
                       Please agree to the rules and conditions to continue.
                     </p>
+                  )}
+                  {(buyError || quoteError) && (
+                    <p role="alert" className="mt-2 text-[11px] text-[#E5484D]">
+                      {buyError ?? quoteError}
+                    </p>
+                  )}
+                  {bought && (
+                    <div role="status" className="mt-3 border border-[#99804A]/40 bg-[#99804A]/10 p-3 text-[12px] leading-[1.5] text-white/80">
+                      <p className="text-white">
+                        {bought.name} created · {moneyWhole(bought.size)} {bought.stage === "FUNDED" ? "funded account" : "challenge"}
+                      </p>
+                      <p className="mt-1 flex gap-4">
+                        <Link href="/terminal" className="text-[#C9B27C] underline underline-offset-2">
+                          Open terminal
+                        </Link>
+                        <Link href="/dashboard" className="text-[#C9B27C] underline underline-offset-2">
+                          Go to dashboard
+                        </Link>
+                      </p>
+                    </div>
                   )}
                   <div className="mt-4 flex items-center gap-3 text-[11px] text-white/40">
                     <CoinStack small />
@@ -753,7 +888,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
             ) : (
               /* Homepage: Get Funded goes to sign-up (whole bar is the link). Dashboard uses its own checkout above. */
               <Link
-                href="/signup"
+                href={`/dashboard/challenges?plan=${planId}&amount=${amount}${isCustom ? `&pt=${parseFloat(profitTarget)}&dl=${parseFloat(dailyLoss)}&ml=${parseFloat(drawdown)}&split=${parseFloat(profitSplit)}` : ""}`}
                 style={{ background: "linear-gradient(90deg, #FFFFFF 0%, #99804A 100%)" }}
                 className="mt-5 flex h-[52px] w-full items-center justify-center gap-2 text-black outline-none focus-visible:ring-2 focus-visible:ring-[#99804A]"
               >

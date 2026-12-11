@@ -5,14 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { GLOW_IN_HERO, SEAM_GAP } from "@/config/glowSeam";
 import { RightGlow } from "../../components/sections/RightGlow";
 import { LeftGlow } from "../../components/sections/LeftGlow"
+import { durationParts, statText, usePublicStats } from "@/lib/publicStats";
 
 /* ---------- Funding diagram data ---------- */
 // Diagram canvas: 1060 x 360 (sab positions isi ke hisaab se hain)
 const CARDS = [
-  { icon: "Exp1", value: "$500,000", label: "Max total funding", left: 0, top: 241 },
-  { icon: "Exp2", value: "80%", label: "Profit split", left: 243, top: 280 },
-  { icon: "Exp3", value: "5,233", label: "Active traders", left: 623, top: 280 },
-  { icon: "Exp4", value: "24 Hours", label: "Payout settle", left: 867, top: 241 },
+  { icon: "Exp1", value: "—", label: "Max total funding", left: 0, top: 241 },
+  { icon: "Exp2", value: "—", label: "Profit split", left: 243, top: 280 },
+  { icon: "Exp3", value: "—", label: "Active traders", left: 623, top: 280 },
+  { icon: "Exp4", value: "—", label: "Payout settle", left: 867, top: 241 },
 ];
 
 // Ring center (530, 78), radius 78
@@ -128,14 +129,6 @@ function slideStyle(offset: number, n: number): React.CSSProperties {
 
 /* ---------- Payouts table data ---------- */
 // 6 addresses, 5 rows dikhti hain (beech wali active). Har PAYOUT_INTERVAL ms baad rotate.
-const PAYOUTS = [
-  { address: "0x0b6a..861f", amount: "+$1,789" },
-  { address: "0x7c3e..a2d4", amount: "+$2,450" },
-  { address: "0x91fd..3b07", amount: "+$980" },
-  { address: "0x4a28..c9e1", amount: "+$3,120" },
-  { address: "0xd5b0..6f72", amount: "+$1,265" },
-  { address: "0x2e8c..14ab", amount: "+$4,075" },
-];
 const PAYOUT_INTERVAL = 10000; // 10 seconds
 const ROW_H = 41;
 const VISIBLE_ROWS = 5;
@@ -147,7 +140,7 @@ const SLOT_H = [35, 36, 41, 36, 35];
 const SLOT_TOP = [0, 35, 71, 112, 148];
 const TABLE_H = 183;
 
-const PILLS = ["24/7 withdrawals", "Instant payouts Avg time 8.3s"];
+const usd0 = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
 
 export function ExplorePage() {
   // BTC beech mein se start hota hai
@@ -159,7 +152,22 @@ export function ExplorePage() {
   // Payouts rotation: tick badhta hai, settled = exit animation poora hone ka flag
   const [tick, setTick] = useState(0);
   const [settled, setSettled] = useState(true);
-  const pn = PAYOUTS.length;
+  // Live figures (GET /stats): programme facts, active traders, the latest paid payouts and the average payout time
+  const stats = usePublicStats().data;
+  const cardValue: Record<string, string | undefined> = stats
+    ? {
+        Exp1: usd0(stats.maxTotalFundingUsd),
+        Exp2: `${stats.profitSplitPct}%`,
+        Exp3: stats.activeTraders.toLocaleString("en-US"),
+        Exp4: `${stats.payoutCooldownHours} Hours`,
+      }
+    : {};
+  const cards = CARDS.map((c) => ({ ...c, value: cardValue[c.icon] ?? c.value }));
+  const payouts = stats?.recentPayouts.length
+    ? stats.recentPayouts.map((r) => ({ address: r.wallet, amount: `+${usd0(r.amountUsd)}` }))
+    : [{ address: stats ? "No payouts yet" : "Loading payouts…", amount: "" }];
+  const pn = payouts.length;
+  const PILLS = ["24/7 withdrawals", ...(stats?.avgPayoutSeconds != null ? [`Avg payout time ${statText(durationParts(stats.avgPayoutSeconds))}`] : [])];
 
   const MARKETS = [
     { file: "DOGE1", name: "DOGE" }, { file: "LINK1", name: "LINK" }, { file: "BNB1", name: "BNB" },
@@ -269,7 +277,7 @@ export function ExplorePage() {
             </div>
 
             {/* 4 cards: wire pahunchne par fade-in */}
-            {CARDS.map((c, i) => (
+            {cards.map((c, i) => (
               <div
                 key={c.icon}
                 className="absolute z-[1] transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none"
@@ -305,7 +313,7 @@ export function ExplorePage() {
               />
             </div>
             <div className="-mt-px grid w-full max-w-[440px] grid-cols-1 gap-2 sm:grid-cols-2">
-              {CARDS.map((c) => (
+              {cards.map((c) => (
                 <div key={c.icon} className="h-[80px]">
                   <StatCard {...c} />
                 </div>
@@ -437,8 +445,9 @@ export function ExplorePage() {
                 style={{ left: 17, right: 17, top: SLOT_TOP[1], height: SLOT_H[1] + SLOT_H[2] + SLOT_H[3] }}
               />
 
-              {PAYOUTS.map((p, i) => {
-                const rel = (((i - tick) % pn) + pn) % pn;
+              {payouts.map((p, i) => {
+                // A single row (no payouts yet) stays in the active slot
+                const rel = pn === 1 ? ACTIVE_SLOT : (((i - tick) % pn) + pn) % pn;
                 const slot = rel === pn - 1 ? (settled ? pn - 1 : -1) : rel;
                 const inView = slot >= 0 && slot < VISIBLE_ROWS;
                 const inset = inView ? SLOT_INSET[slot] : 34;
@@ -449,7 +458,7 @@ export function ExplorePage() {
 
                 return (
                   <div
-                    key={p.address}
+                    key={`${p.address}-${i}`}
                     className="absolute text-sm transition-[top,height,left,right,opacity] duration-700 ease-in-out motion-reduce:transition-none"
                     style={{ left: inset, right: inset, top, height: h, opacity }}
                   >

@@ -4,11 +4,10 @@ import { useId, useMemo, useState, type KeyboardEvent, type PointerEvent } from 
 import { cn } from "@/lib/utils";
 import { Panel, PanelTitle, tabChip } from "@/components/affiliate-dashboard/Panel";
 import { AccountSelect } from "./AccountSelect";
-import { PNL_RANGES, pnlByAccount, type PnlDay, type PnlRange } from "./data";
+import { PNL_RANGES, type PnlDay, type PnlRange } from "./data";
+import { dailyPnl, useAccountsPerformance } from "./performanceData";
+import { useAccounts } from "./traderApi";
 
-/** Starting balance per selection, for the Net PnL return %. */
-const ACCOUNT_SIZE: Record<string, number> = { all: 150_000, "PE-2": 50_000, "PE-1": 100_000 };
-const RANGE_DAYS: Record<PnlRange, number> = { All: Infinity, "30d": 30, "7d": 7 };
 
 const GREEN = "#47a847";
 const RED = "#E5484D";
@@ -37,8 +36,9 @@ function summarize(days: PnlDay[], size: number) {
     peak = Math.max(peak, cum);
     maxDd = Math.min(maxDd, cum - peak);
   }
-  const best = traded.reduce<PnlDay | null>((b, d) => (!b || d.pnl > b.pnl ? d : b), null);
-  const worst = traded.reduce<PnlDay | null>((w, d) => (!w || d.pnl < w.pnl ? d : w), null);
+  // Best day = the most profitable day, worst day = the biggest losing day ("—" when there is none)
+  const best = wins.reduce<PnlDay | null>((b, d) => (!b || d.pnl > b.pnl ? d : b), null);
+  const worst = traded.filter((d) => d.pnl < 0).reduce<PnlDay | null>((w, d) => (!w || d.pnl < w.pnl ? d : w), null);
   return {
     net,
     netPct: (net / size) * 100,
@@ -58,10 +58,14 @@ export function PnlChart() {
   const [active, setActive] = useState<number | null>(null);
   const gradId = useId();
 
-  const days = useMemo(() => {
-    const all = pnlByAccount[account] ?? [];
-    return all.slice(Math.max(0, all.length - RANGE_DAYS[range]));
-  }, [account, range]);
+  // Real accounts of the trader; "all" adds every account's daily net trading result together
+  const accounts = useAccounts().data ?? [];
+  const options = [{ value: "all", label: "All" }, ...accounts.map((a) => ({ value: a.id, label: `#PE-${a.id.slice(-4).toUpperCase()}` }))];
+  const selected = account === "all" ? accounts : accounts.filter((a) => a.id === account);
+  const ids = selected.map((a) => a.id);
+  const { perf, loading } = useAccountsPerformance(accounts.map((a) => a.id));
+  const days = dailyPnl(ids, perf, range);
+  const size = selected.reduce((sum, a) => sum + Number(a.startingBalance), 0);
 
   const cumulative = useMemo(() => {
     let s = 0;
@@ -83,7 +87,7 @@ export function PnlChart() {
   const maxAbs = Math.max(1, ...days.map((d) => Math.abs(d.pnl)));
   const labelEvery = Math.max(1, Math.ceil(n / 6));
 
-  const s = summarize(days, ACCOUNT_SIZE[account] ?? ACCOUNT_SIZE.all);
+  const s = summarize(days, size || 1);
   const sel = active === null ? null : { i: active, day: days[active], cum: cumulative[active] };
 
   const inspect = (e: PointerEvent<HTMLDivElement>) => {
@@ -115,7 +119,7 @@ export function PnlChart() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <PanelTitle>Cumulative PnL</PanelTitle>
-          <AccountSelect id="pnl-account" value={account} onChange={(v) => { setAccount(v); setActive(null); }} className="mt-[8px]" />
+          <AccountSelect id="pnl-account" value={account} onChange={(v) => { setAccount(v); setActive(null); }} options={options} className="mt-[8px]" />
         </div>
         <div role="tablist" aria-label="Range" className="flex gap-[9px]">
           {PNL_RANGES.map((r) => (
@@ -126,6 +130,12 @@ export function PnlChart() {
         </div>
       </div>
 
+      {n === 0 ? (
+        <p className="mt-[18px] flex h-[220px] items-center justify-center border border-dashed border-white/[0.08] text-[13px] text-white/50">
+          {loading ? "Loading your trading days…" : "No closed trades in this range yet. Your daily P&L will appear here."}
+        </p>
+      ) : (
+      <>
       {/* Plot: y labels column + chart area */}
       <div className="mt-[18px] grid grid-cols-[44px_1fr]">
         <div className="relative h-[220px]">
@@ -232,6 +242,8 @@ export function PnlChart() {
           </div>
         </div>
       </div>
+      </>
+      )}
 
       <ul className="mt-[16px] flex flex-wrap items-center gap-x-[18px] gap-y-[8px] text-[13px] leading-none text-white/80">
         <li className="flex items-center gap-[6px]">

@@ -1,20 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { siteConfig } from "@/config/site";
-import { cn } from "@/lib/utils";
 import { FaDiscord } from "react-icons/fa6";
 import { LeftGlow } from "../../components/sections/LeftGlow";
 import { GLOW_H, GLOW_IN_HERO } from "../../config/glowSeam";
+import { HeroStats } from "./HeroStats";
 
-const stats = [
-  { value: "$680.1K", label: "Payout reserve" },
-  { value: "$1.73M", label: "Lifetime payouts" },
-  { value: "8.3s", label: "Avg payout time" },
-  { value: "$5.18M", label: "Funded trader AUM" },
-  { value: "$10.84B", label: "Traded volume" },
-];
-
-const rows = [stats.slice(0, 3), stats.slice(3)];
 
 export function Hero() {
   return (
@@ -78,31 +69,8 @@ export function Hero() {
           </Link>
         </div>
 
-        {/* Stats: full width on small screens, shrink-to-fit on md and up */}
-        <div className="mt-[47px] w-full md:w-fit">
-          {rows.map((row, i) => (
-            <dl
-              key={i}
-              className={cn(
-                "grid grid-cols-3 md:flex",
-                i > 0 && "mt-[25px] border-t border-line pt-[25px]"
-              )}
-            >
-              {row.map((s, j) => (
-                <div
-                  key={s.label}
-                  className={cn(
-                    j > 0 && "border-l border-line pl-3 md:pl-[44px]",
-                    j < row.length - 1 && "pr-2 md:pr-[45px]"
-                  )}
-                >
-                  <dt className="text-[26px] leading-none text-gold-accent">{s.value}</dt>
-                  <dd className="mt-[11px] text-[12px] leading-none text-muted">{s.label}</dd>
-                </div>
-              ))}
-            </dl>
-          ))}
-        </div>
+        {/* Stats from the backend (full width on small screens, shrink-to-fit on md and up) */}
+        <HeroStats />
       </div>
     </section>
   );

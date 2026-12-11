@@ -71,7 +71,7 @@ function AccountRow({ a }: { a: TradingAccount }) {
       <div className="min-w-0">
         {/* The backend has no account number yet: plan + short id keep rows apart. */}
         <p className="text-[14px] leading-[1.3] text-white">
-          {a.plan.name} <span className="text-white/40">#{a.id.slice(0, 6).toUpperCase()}</span>
+          {a.plan.name} <span className="text-white/40">#PE-{a.id.slice(-4).toUpperCase()}</span>
         </p>
         <p className="mt-[2px] text-[11px] leading-[1.3] text-white/40">
           {sizeLabel(Number(a.startingBalance))} · Balance {usd(Number(a.balance))}

@@ -91,6 +91,16 @@ export function TerminalPage() {
         <h1 className="sr-only">Trading terminal</h1>
         <AccountBar account={account} accounts={accounts} onSelect={setAccountId} onMenu={() => setMenuOpen(true)} />
 
+        {/* Signed in without any account: the demo accounts stay visible, nothing is sent; point to the checkout */}
+        {status === "ready" && metas.length === 0 && (
+          <div role="status" className="mt-[10px] flex flex-wrap items-center justify-between gap-[12px] border-l-[1.5px] border-gold-accent bg-gold-accent/10 px-[16px] py-[10px] text-[13px] text-[#C9B27A]">
+            <span>You don&apos;t have a trading account yet. The terminal shows a demo account until you start a challenge.</span>
+            <a href="/dashboard/challenges" className="bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[14px] py-[7px] text-[12px] text-ink">
+              Start a challenge
+            </a>
+          </div>
+        )}
+
         {/* auto + 1fr rows: the tall order form (spans both rows) grows the table row, not the chart row. */}
         <div className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? "xl:grid-cols-[minmax(0,1fr)_275px_296px]" : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
           <div className="flex min-w-0 flex-col gap-[10px] xl:col-start-1 xl:row-start-1">

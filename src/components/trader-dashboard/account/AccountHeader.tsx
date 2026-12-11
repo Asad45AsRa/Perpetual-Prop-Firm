@@ -101,9 +101,25 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
 
 /** Figma "Account #PE-1" card: name, plan, stage chip, status + switcher + Trade, 3-step phase track. */
 /** `accounts` = the trader's real accounts; without it the demo accounts are listed. */
-export function AccountHeader({ account, accounts = subAccounts, onChange }: { account: SubAccount; accounts?: SubAccount[]; onChange: (id: string) => void }) {
+export function AccountHeader({
+  account,
+  accounts = subAccounts,
+  onChange,
+  targetPct,
+  paidOut = false,
+}: {
+  account: SubAccount;
+  accounts?: SubAccount[];
+  onChange: (id: string) => void;
+  /** Live: official profit-target progress (0-100) of a challenge; the track fills toward "Funded Stage" by it. */
+  targetPct?: number;
+  /** Live: the account has a paid / requested payout, so "Payout Request" is reached. */
+  paidOut?: boolean;
+}) {
   // Phase reached: challenge → funded → payout request.
-  const reached = account.stage === "Funded Stage" ? 1 : 0;
+  const reached = account.stage === "Funded Stage" ? (paidOut ? 2 : 1) : 0;
+  // Challenge: share of the way to Funded = profit-target progress (demo: halfway, as in Figma)
+  const toFunded = targetPct === undefined ? 50 : Math.min(100, Math.max(0, targetPct));
 
   return (
     <section
@@ -135,8 +151,8 @@ export function AccountHeader({ account, accounts = subAccounts, onChange }: { a
         <span
           aria-hidden
           className="absolute left-[18px] top-[17px] h-[4px] bg-[linear-gradient(90deg,#99804A,rgba(255,255,255,0.25))]"
-          // Challenge: halfway to Funded (Figma); later phases: up to the reached node.
-          style={{ width: `calc(${reached === 0 ? 25 : reached * 50}% - 18px)` }}
+          // Challenge: profit-target progress of the way to Funded; later phases: up to the reached node.
+          style={{ width: reached === 0 ? `max(0px, calc(${toFunded / 2}% - 18px))` : `calc(${reached * 50}% - 18px)` }}
         />
         {PHASES.map((phase, i) => {
           const done = i <= reached;

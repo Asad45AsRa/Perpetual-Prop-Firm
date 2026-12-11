@@ -1,23 +1,53 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { BSC_ADDRESS_PATTERN } from "@/components/affiliate-dashboard/data";
+import { durationParts, moneyParts, statText, usePublicStats } from "@/lib/publicStats";
 import { NumberedPager, StatusChip, tabChip } from "@/components/affiliate-dashboard/Panel";
+import { errorText } from "@/components/terminal/tradingApi";
 import { LifetimeStats } from "../LifetimeStats";
-import { subAccounts } from "../data";
+import { useAccounts, type TradingAccount } from "../traderApi";
 import { Card } from "../account/ui";
-import {
-  PAYOUT_FILTERS,
-  payoutOverview,
-  savedWallet,
-  traderBalances,
-  traderPayoutHistory,
-  type TraderPayout,
-  type TraderPayoutFilter,
-} from "./data";
+import { PAYOUT_FILTERS, type TraderPayout, type TraderPayoutFilter } from "./data";
+
+/*
+ * Live Payouts page:
+ *   GET  /stats                               payout reserve, total payouts issued, average payout time (platform)
+ *   GET  /trading/accounts                    the trader's accounts (funded + ACTIVE can request a payout)
+ *   GET  /payouts/eligibility/:accountId      available trader share, minimum, networks, split, cooldown
+ *   POST /payouts                             request (the backend checks every payout rule and reserves the gross once)
+ *   GET  /payouts                             the trader's payout history
+ */
+
+type Eligibility = { eligible: boolean; available: string; minPayout: string; networks: string[]; profitSplitPct: string; cooldownHours: number };
+type ApiPayout = {
+  id: string;
+  accountId: string;
+  amount: string;
+  grossAmount: string | null;
+  splitPct: string | null;
+  asset: string;
+  network: string;
+  status: "REQUESTED" | "APPROVED" | "REJECTED" | "SENT" | "CONFIRMED" | "FAILED";
+  rejectReason: string | null;
+  createdAt: string;
+};
+
+const NETWORK_LABEL: Record<string, string> = {
+  ARBITRUM: "USDC · Arbitrum One",
+  BEP20: "USDT · BNB Smart Chain (BEP-20)",
+  ERC20: "USDT · Ethereum (ERC-20)",
+  TRC20: "USDT · Tron (TRC-20)",
+};
+// Arbitrum payouts are native USDC (checked on-chain); the older networks pay USDT
+const assetOf = (network: string) => (network === "ARBITRUM" ? "USDC" : "USDT");
+const addressOk = (network: string, a: string) => (network === "TRC20" ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) : /^0x[0-9a-fA-F]{40}$/.test(a));
+const accountName = (a: TradingAccount) => `Account #PE-${a.id.slice(-4).toUpperCase()}`;
+const compactSize = (v: number) => (v >= 1e6 ? `$${+(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `$${+(v / 1e3).toFixed(1)}K` : `$${v}`);
 
 /** Figma gold-gradient icons, kept at their exported sizes. */
 const OVERVIEW_ICONS = {
@@ -29,7 +59,7 @@ const PAGE_SIZE = 5;
 const money0 = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 
 /** Figma stat card: gold-tinted gradient, label, big value, muted note, icon tile top-right. */
-function OverviewCard({ label, value, note, icon }: (typeof payoutOverview)[number]) {
+function OverviewCard({ label, value, note, icon }: { label: string; value: string; note: string; icon: keyof typeof OVERVIEW_ICONS }) {
   const ico = OVERVIEW_ICONS[icon];
   return (
     <article className="relative min-h-[150px] border-[0.7px] border-white/[0.13] bg-[linear-gradient(180deg,rgba(255,255,255,0.1),rgba(153,128,74,0.1))] px-[15px] pb-[16px] pt-[19px] backdrop-blur-[10px]">
@@ -54,48 +84,70 @@ function BalanceCard({ label, value, note }: { label: string; value: number; not
 
 const field = "flex min-h-[34px] items-center border-[0.57px] border-white/[0.06] bg-white/[0.06] px-[12px] text-[13px] text-white";
 
-function RequestPayout({ available, onRequest }: { available: number; onRequest: (amount: number, account: string) => void }) {
-  const funded = subAccounts.filter((a) => a.active && a.stage === "Funded Stage");
-  const [account, setAccount] = useState(funded[0]?.id ?? "");
-  const [address, setAddress] = useState(savedWallet);
-  const [amount, setAmount] = useState("1500");
+function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount[]; eligibility: Record<string, Eligibility | undefined>; onDone: () => void }) {
+  const [account, setAccount] = useState("");
+  const [network, setNetwork] = useState("");
+  const [address, setAddress] = useState("");
+  const [amount, setAmount] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const acct = funded.find((a) => a.id === account) ?? funded[0];
+  const info = acct ? eligibility[acct.id] : undefined;
+  const available = Number(info?.available ?? 0);
+  const min = Number(info?.minPayout ?? 0);
+  const networks = info?.networks ?? [];
+  const net = networks.includes(network) ? network : (networks[0] ?? "");
+  useEffect(() => {
+    if (acct && !account) setAccount(acct.id);
+  }, [acct, account]);
 
   const step = (delta: number) => {
     const current = Number(amount.replace(/[$,]/g, "")) || 0;
-    setAmount(String(Math.min(available, Math.max(0, Math.round(current + delta)))));
+    setAmount(String(Math.min(Math.floor(available), Math.max(0, Math.round(current + delta)))));
   };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!acct) return;
     const n = Number(amount.replace(/[$,]/g, ""));
-    if (!BSC_ADDRESS_PATTERN.test(address.trim())) return setError("Enter a valid BSC address (0x followed by 40 characters).");
+    if (!addressOk(net, address.trim())) return setError(net === "TRC20" ? "Enter a valid Tron address (T followed by 33 characters)." : "Enter a valid address (0x followed by 40 characters).");
     if (!Number.isFinite(n) || n <= 0) return setError("Enter an amount greater than $0.");
+    if (n < min) return setError(`The minimum payout is ${money0(min)}.`);
     if (n > available) return setError(`You can request up to ${money0(available)}.`);
     setError("");
-    // TODO(backend): create the payout request.
-    onRequest(n, funded.find((a) => a.id === account)?.name ?? account);
-    setNotice(`Payout of ${money0(n)} requested. It's now pending.`);
-    setAmount("");
+    setNotice("");
+    setBusy(true);
+    try {
+      await api("/payouts", { method: "POST", body: { accountId: acct.id, amount: String(n), asset: assetOf(net), network: net, walletAddress: address.trim() } });
+      setNotice(`Payout of ${money0(n)} requested. It's now pending review.`);
+      setAmount("");
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
   };
-
-  const acct = funded.find((a) => a.id === account);
 
   return (
     <Card title="Request Payout" className="h-full" bodyClassName="px-[16px] pb-[16px]">
-      <form noValidate onSubmit={submit} className="grid grid-cols-[80px_1fr] items-center gap-x-[12px] gap-y-[10px] text-[12px]">
+      {funded.length === 0 ? (
+        <p className="py-[30px] text-center text-[13px] text-white/50">Payouts open once you have an active funded account. Pass a challenge or start an Instant account.</p>
+      ) : (
+      <form noValidate onSubmit={(e) => void submit(e)} className="grid grid-cols-[80px_1fr] items-center gap-x-[12px] gap-y-[10px] text-[12px]">
         <label htmlFor="payout-account" className="text-white/50">Account</label>
         <span className="relative">
           <select
             id="payout-account"
-            value={account}
+            value={acct?.id ?? ""}
             onChange={(e) => setAccount(e.target.value)}
             className={cn(field, "w-full appearance-none pr-[34px] outline-none focus:border-gold-accent [&>option]:bg-ink")}
           >
             {funded.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.name} · {a.details}
+                {accountName(a)} · {compactSize(Number(a.startingBalance))} · {a.plan.name}
               </option>
             ))}
           </select>
@@ -103,12 +155,26 @@ function RequestPayout({ available, onRequest }: { available: number; onRequest:
         </span>
 
         <span className="text-white/50">Available</span>
-        <span className="w-fit bg-[#47a847]/[0.12] px-[10px] py-[7px] text-[13px] text-[#47a847]">{money0(available)}</span>
+        <span className="flex flex-wrap items-center gap-[10px]">
+          <span className="w-fit bg-[#47a847]/[0.12] px-[10px] py-[7px] text-[13px] text-[#47a847]">{info ? money0(available) : "…"}</span>
+          {info && <span className="text-[11px] text-white/40">Minimum {money0(min)} · your share {info.profitSplitPct}% · one payout per {info.cooldownHours}h</span>}
+        </span>
 
-        <span className="text-white/50">Network</span>
-        <span className={field}>
-          <span aria-hidden className="mr-[8px] flex h-[16px] w-[16px] items-center justify-center rounded-full bg-[#2775CA] text-[9px] text-white">$</span>
-          USDC · BNB Smart Chain (BEP-20)
+        <label htmlFor="payout-network" className="text-white/50">Network</label>
+        <span className="relative">
+          <select
+            id="payout-network"
+            value={net}
+            onChange={(e) => setNetwork(e.target.value)}
+            className={cn(field, "w-full appearance-none pr-[34px] outline-none focus:border-gold-accent [&>option]:bg-ink")}
+          >
+            {networks.map((n) => (
+              <option key={n} value={n}>
+                {NETWORK_LABEL[n] ?? n}
+              </option>
+            ))}
+          </select>
+          <ChevronDown aria-hidden className="pointer-events-none absolute right-[12px] top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-white/60" />
         </span>
 
         <label htmlFor="payout-address" className="text-white/50">Address</label>
@@ -116,9 +182,10 @@ function RequestPayout({ available, onRequest }: { available: number; onRequest:
           id="payout-address"
           value={address}
           onChange={(e) => setAddress(e.target.value)}
+          placeholder={net === "TRC20" ? "T…" : "0x…"}
           spellCheck={false}
           autoComplete="off"
-          className={cn(field, "w-full min-w-0 text-[#C9B27A] outline-none focus:border-gold-accent")}
+          className={cn(field, "w-full min-w-0 text-[#C9B27A] outline-none placeholder:text-white/30 focus:border-gold-accent")}
         />
 
         <label htmlFor="payout-amount" className="text-white/50">Amount</label>
@@ -134,25 +201,15 @@ function RequestPayout({ available, onRequest }: { available: number; onRequest:
             aria-describedby={error ? "payout-error" : undefined}
             className="min-w-0 flex-1 bg-transparent text-white outline-none placeholder:text-white/30"
           />
-          <button type="button" onClick={() => setAmount(String(available))} className="px-[6px] text-[11px] text-white/60 hover:text-white">
+          <button type="button" onClick={() => setAmount(String(Math.floor(available * 100) / 100))} className="px-[6px] text-[11px] text-white/60 hover:text-white">
             MAX
           </button>
           {/* Figma stepper: ±$100, clamped to 0…available */}
           <span className="flex flex-col">
-            <button
-              type="button"
-              aria-label="Increase amount by $100"
-              onClick={() => step(100)}
-              className="flex h-[11px] w-[16px] items-center justify-center text-white/60 hover:text-white"
-            >
+            <button type="button" aria-label="Increase amount by $100" onClick={() => step(100)} className="flex h-[11px] w-[16px] items-center justify-center text-white/60 hover:text-white">
               <ChevronUp aria-hidden className="h-[12px] w-[12px]" strokeWidth={2.5} />
             </button>
-            <button
-              type="button"
-              aria-label="Decrease amount by $100"
-              onClick={() => step(-100)}
-              className="flex h-[11px] w-[16px] items-center justify-center text-white/60 hover:text-white"
-            >
+            <button type="button" aria-label="Decrease amount by $100" onClick={() => step(-100)} className="flex h-[11px] w-[16px] items-center justify-center text-white/60 hover:text-white">
               <ChevronDown aria-hidden className="h-[12px] w-[12px]" strokeWidth={2.5} />
             </button>
           </span>
@@ -166,16 +223,17 @@ function RequestPayout({ available, onRequest }: { available: number; onRequest:
           )}
           <button
             type="submit"
-            disabled={!acct || available <= 0}
+            disabled={!acct || !info?.eligible || available <= 0 || busy}
             className="flex h-[41px] w-full items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] text-[14px] text-ink transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-accent disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Request Payout
+            {busy ? "Requesting…" : "Request Payout"}
           </button>
           <p role="status" className="mt-[8px] min-h-[15px] text-[11px] text-[#47a847]">
             {notice}
           </p>
         </div>
       </form>
+      )}
     </Card>
   );
 }
@@ -235,10 +293,10 @@ function History({ rows }: { rows: TraderPayout[] }) {
                 <td>{r.plan}</td>
                 <td>{money0(r.amount)}</td>
                 <td>{r.split}%</td>
-                <td className="text-[#47a847]">{money0((r.amount * r.split) / 100)}</td>
+                <td className="text-[#47a847]">{money0(r.afterSplit ?? (r.amount * r.split) / 100)}</td>
                 <td>{r.method}</td>
                 <td className="text-right">
-                  <StatusChip tone={r.status === "Pending" ? "amber" : "green"} className="h-[22px] text-[12px] leading-normal">
+                  <StatusChip tone={r.status === "Pending" ? "amber" : r.status === "Paid" ? "green" : "muted"} className="h-[22px] text-[12px] leading-normal">
                     {r.status}
                   </StatusChip>
                 </td>
@@ -246,7 +304,7 @@ function History({ rows }: { rows: TraderPayout[] }) {
             ))}
           </tbody>
         </table>
-        {filtered.length === 0 && <p className="border-t-[0.7px] border-white/[0.06] py-10 text-center text-[13px] text-white/50">No {filter.toLowerCase()} payouts.</p>}
+        {filtered.length === 0 && <p className="border-t-[0.7px] border-white/[0.06] py-10 text-center text-[13px] text-white/50">{filter === "All" ? "No payouts yet." : `No ${filter.toLowerCase()} payouts.`}</p>}
       </div>
 
       <NumberedPager page={current} pages={pages} shown={shown.length} total={filtered.length} onPage={setPage} label="Payout pages" />
@@ -256,31 +314,53 @@ function History({ rows }: { rows: TraderPayout[] }) {
 
 /** Trader "Payouts" (Figma 1603:394): reserve stats, lifetime stats, balances, payout request form, payout history. */
 export function PayoutsView() {
-  // TODO(backend): replace with API data + mutation.
-  const [available, setAvailable] = useState(traderBalances.withdrawable);
-  const [history, setHistory] = useState(traderPayoutHistory);
-  const fundedCount = subAccounts.filter((a) => a.active && a.stage === "Funded Stage").length;
+  const queryClient = useQueryClient();
+  const stats = usePublicStats().data;
+  const accounts = useAccounts().data ?? [];
+  const funded = accounts.filter((a) => a.stage === "FUNDED" && a.status === "ACTIVE");
+  const elig = useQueries({
+    queries: funded.map((a) => ({ queryKey: ["payouts", "eligibility", a.id], queryFn: () => api<Eligibility>(`/payouts/eligibility/${a.id}`), staleTime: 15_000 })),
+  });
+  const eligibility = Object.fromEntries(funded.map((a, i) => [a.id, elig[i].data])) as Record<string, Eligibility | undefined>;
+  const payoutsQ = useQueries({ queries: [{ queryKey: ["payouts", "mine"], queryFn: () => api<ApiPayout[]>("/payouts"), staleTime: 15_000 }] })[0];
 
-  const request = (amount: number, account: string) => {
-    setAvailable((a) => a - amount);
-    setHistory((h) => [
-      {
-        id: `tp-${Date.now()}`,
-        date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-        plan: account,
-        amount,
-        split: 80,
-        method: "USDC",
-        status: "Pending",
-      },
-      ...h,
-    ]);
+  // Withdrawable = the trader share still available on every funded account; profit = balance above the starting balance
+  const withdrawable = funded.reduce((s, a) => s + Number(eligibility[a.id]?.available ?? 0), 0);
+  const subProfit = funded.reduce((s, a) => s + Math.max(0, Number(a.balance) - Number(a.startingBalance)), 0);
+
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const history: TraderPayout[] = (payoutsQ.data ?? []).map((p) => {
+    const a = byId.get(p.accountId);
+    const split = Number(p.splitPct ?? eligibility[p.accountId]?.profitSplitPct ?? 80);
+    const afterSplit = Number(p.amount);
+    return {
+      id: p.id,
+      date: new Date(p.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      plan: a ? `${accountName(a)} · ${compactSize(Number(a.startingBalance))} · ${a.plan.name}` : `Account #PE-${p.accountId.slice(-4).toUpperCase()}`,
+      // Gross distribution and the trader share after the split
+      amount: Number(p.grossAmount ?? afterSplit / (split / 100)),
+      split,
+      afterSplit,
+      method: `${p.asset} · ${p.network}`,
+      status: p.status === "CONFIRMED" ? "Paid" : p.status === "REJECTED" ? "Rejected" : p.status === "FAILED" ? "Failed" : "Pending",
+    };
+  });
+
+  const overview = [
+    { label: "Payout Reserve", value: stats ? statText(moneyParts(stats.payoutReserveUsd)) : "—", note: "Treasury set aside for trader payouts", icon: "reserve" as const },
+    { label: "Total Payouts Issued", value: stats ? statText(moneyParts(stats.lifetimePayoutsUsd)) : "—", note: `All time · ${stats?.payoutsCount ?? 0} payouts`, icon: "issued" as const },
+    { label: "Avg. Payout Time", value: stats?.avgPayoutSeconds != null ? statText(durationParts(stats.avgPayoutSeconds)) : "—", note: "All time, request to on-chain", icon: "time" as const },
+  ];
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["payouts"] });
+    void queryClient.invalidateQueries({ queryKey: ["trading", "accounts"] });
   };
 
   return (
     <div className="mt-[37px] flex flex-col gap-[16px]">
       <div className="grid gap-[16px] md:grid-cols-3">
-        {payoutOverview.map((c) => (
+        {overview.map((c) => (
           <OverviewCard key={c.label} {...c} />
         ))}
       </div>
@@ -289,18 +369,13 @@ export function PayoutsView() {
 
       <div className="grid gap-[16px] xl:grid-cols-[minmax(0,374fr)_minmax(0,720fr)]">
         <div className="flex flex-col gap-[16px]">
-          <BalanceCard label="Withdrawable Profits" value={available} note="Available for payout request" />
-          <BalanceCard
-            label="Sub-Account Profit"
-            value={traderBalances.subAccountProfit}
-            note={`Across ${fundedCount} funded account${fundedCount === 1 ? "" : "s"}`}
-          />
+          <BalanceCard label="Withdrawable Profits" value={withdrawable} note="Available for payout request" />
+          <BalanceCard label="Sub-Account Profit" value={subProfit} note={`Across ${funded.length} funded account${funded.length === 1 ? "" : "s"}`} />
         </div>
-        <RequestPayout available={available} onRequest={request} />
+        <RequestPayout funded={funded} eligibility={eligibility} onDone={refresh} />
       </div>
 
       <History rows={history} />
     </div>
   );
 }
-

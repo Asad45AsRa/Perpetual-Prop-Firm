@@ -1,10 +1,12 @@
 "use client";
 
 import Image from "next/image";
+import { useLeaderboard } from "./leaderboardApi";
 import { DEFAULT_AVATAR, displayName, useAccounts, useMe } from "./traderApi";
 
 /** Figma "Home" profile banner: gold-lit card with avatar, name, join line, status chips and rank tile. */
 export function ProfileCard() {
+  const rank = useLeaderboard().data?.you?.rank;
   const { data: me } = useMe();
   const { data: accounts } = useAccounts();
   const user = me?.user;
@@ -65,8 +67,8 @@ export function ProfileCard() {
 
         <div className="flex h-[58px] min-w-[84px] flex-col justify-center border-l-[1.5px] border-gold-accent bg-white/[0.06] px-[14px] backdrop-blur-[6px] max-sm:order-2 max-sm:ml-auto">
           <span className="text-[10px] uppercase leading-none tracking-[0.06em] text-white/50">Rank</span>
-          {/* shortcut: rank needs a backend leaderboard endpoint; "—" until then. */}
-          <span className="mt-[6px] text-[22px] leading-none tracking-[-0.4px] text-white">—</span>
+          {/* Position on the 15-day leaderboard ("—" until a closed trade) */}
+          <span className="mt-[6px] text-[22px] leading-none tracking-[-0.4px] text-white">{rank ? `#${rank}` : "—"}</span>
         </div>
       </div>
     </section>

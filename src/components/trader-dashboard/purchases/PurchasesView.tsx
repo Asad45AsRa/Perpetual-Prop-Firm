@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { NumberedPager, Panel, StatusChip, tabChip } from "@/components/affiliate-dashboard/Panel";
 
-/** Figma "Purchase History" (frame 1603:191). TODO(backend): load from the orders API. */
+/** Figma "Purchase History" (frame 1603:191), from GET /payments/purchases. */
 type Purchase = {
   id: string;
   date: string;
@@ -14,13 +16,37 @@ type Purchase = {
   price: number;
   method: string;
   wallet: string;
-  status: "Paid" | "Pending";
+  status: "Paid" | "Pending" | "Expired" | "Failed" | "In review";
 };
 
-const PURCHASES: Purchase[] = [
-  { id: "o-2", date: "Oct 1", plan: "Breeze", account: "PE-2", size: 50_000, price: 300, method: "USDC · BEP20", wallet: "0x71C…8A92", status: "Paid" },
-  { id: "o-1", date: "Oct 1", plan: "Elite", account: "PE-1", size: 100_000, price: 200, method: "USDC · BEP20", wallet: "0x71C…8A92", status: "Paid" },
-];
+type ApiPurchase = {
+  id: string;
+  amount: string;
+  accountSize: string | null;
+  status: "PENDING" | "PAID" | "EXPIRED" | "FAILED" | "NEEDS_REVIEW";
+  plisioTxnId: string | null;
+  createdAt: string;
+  plan: { name: string; accountSize: string };
+  tradingAccount: { id: string } | null;
+};
+const STATUS: Record<ApiPurchase["status"], Purchase["status"]> = { PAID: "Paid", PENDING: "Pending", EXPIRED: "Expired", FAILED: "Failed", NEEDS_REVIEW: "In review" };
+
+function usePurchases() {
+  const q = useQuery({ queryKey: ["payments", "purchases"], queryFn: () => api<ApiPurchase[]>("/payments/purchases"), staleTime: 30_000 });
+  const rows: Purchase[] = (q.data ?? []).map((p) => ({
+    id: p.id,
+    date: new Date(p.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+    plan: p.plan.name,
+    account: p.tradingAccount ? `PE-${p.tradingAccount.id.slice(-4).toUpperCase()}` : "—",
+    size: Number(p.accountSize ?? p.plan.accountSize),
+    price: Number(p.amount),
+    // Plisio crypto invoice; $0 = local free checkout / test account
+    method: p.plisioTxnId ? "Crypto · Plisio" : Number(p.amount) === 0 ? "Free (test)" : "Crypto",
+    wallet: "—",
+    status: STATUS[p.status],
+  }));
+  return { rows, loading: q.isPending };
+}
 
 const FILTERS = ["All", "Paid", "Pending"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -31,13 +57,14 @@ const COLS = "grid grid-cols-[70px_minmax(120px,1.1fr)_1fr_0.9fr_1.1fr_1fr_80px]
 export function PurchasesView() {
   const [filter, setFilter] = useState<Filter>("All");
   const [page, setPage] = useState(0);
-  const rows = filter === "All" ? PURCHASES : PURCHASES.filter((p) => p.status === filter);
+  const { rows: purchases, loading } = usePurchases();
+  const rows = filter === "All" ? purchases : purchases.filter((p) => p.status === filter);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const shown = rows.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
 
   // Summary tiles come from paid orders, so they always agree with the table.
-  const paid = PURCHASES.filter((p) => p.status === "Paid");
+  const paid = purchases.filter((p) => p.status === "Paid");
   const summary = [
     { label: "Total Paid", value: money(paid.reduce((s, p) => s + p.price, 0)) },
     { label: "Accounts Purchased", value: String(paid.length) },
@@ -102,7 +129,7 @@ export function PurchasesView() {
                 <td>{p.method}</td>
                 <td>{p.wallet}</td>
                 <td className="text-right">
-                  <StatusChip tone={p.status === "Pending" ? "amber" : "green"} className="h-[22px] text-[12px] leading-normal">
+                  <StatusChip tone={p.status === "Pending" || p.status === "In review" ? "amber" : p.status === "Paid" ? "green" : "muted"} className="h-[22px] text-[12px] leading-normal">
                     {p.status}
                   </StatusChip>
                 </td>
@@ -110,7 +137,7 @@ export function PurchasesView() {
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="border-t-[0.7px] border-white/[0.06] py-10 text-center text-[13px] text-white/50">No {filter.toLowerCase()} purchases.</p>}
+        {rows.length === 0 && <p className="border-t-[0.7px] border-white/[0.06] py-10 text-center text-[13px] text-white/50">{loading ? "Loading purchases…" : filter === "All" ? "No purchases yet." : `No ${filter.toLowerCase()} purchases.`}</p>}
       </div>
 
       <NumberedPager page={current} pages={pages} shown={shown.length} total={rows.length} onPage={setPage} label="Purchase pages" />

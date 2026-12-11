@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { env } from "@/lib/env";
 import type { TerminalAccount } from "./data";
@@ -251,23 +251,12 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
 /* ---------------- Account list ---------------- */
 
 export function useTradingAccounts() {
-  const queryClient = useQueryClient();
-  const asked = useRef(false);
   const q = useQuery({
     queryKey: ["trading", "accounts"],
     queryFn: () => api<ApiAccount[]>("/trading/accounts"),
     staleTime: 30_000,
     retry: (count, err) => (err as { status?: number }).status !== 401 && count < 1,
   });
-  // Signed in with no account yet: ask the backend once for the free $100K test challenge
-  // (POST /payments/test-challenge; refused in production, where the list just stays empty).
-  useEffect(() => {
-    if (!q.data || q.data.length > 0 || asked.current) return;
-    asked.current = true;
-    api("/payments/test-challenge", { method: "POST" })
-      .then(() => queryClient.invalidateQueries({ queryKey: ["trading", "accounts"] }))
-      .catch(() => {});
-  }, [q.data, queryClient]);
   const status: "loading" | "ready" | "unauthorized" | "error" = q.isPending ? "loading" : q.isError ? ((q.error as ApiError).status === 401 ? "unauthorized" : "error") : "ready";
   return { metas: q.data ?? [], status };
 }

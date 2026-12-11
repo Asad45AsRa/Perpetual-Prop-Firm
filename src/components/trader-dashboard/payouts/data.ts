@@ -17,7 +17,7 @@ export const traderBalances = {
 /** Saved payout wallet (USDC on BNB Smart Chain). */
 export const savedWallet = "0x1234567890abcdef1234567890abcdef12345678";
 
-export type TraderPayoutStatus = "Paid" | "Pending";
+export type TraderPayoutStatus = "Paid" | "Pending" | "Rejected" | "Failed";
 export type TraderPayout = {
   id: string;
   date: string;
@@ -26,6 +26,8 @@ export type TraderPayout = {
   split: number;
   method: string;
   status: TraderPayoutStatus;
+  /** Live: trader share after the split (demo rows compute it). */
+  afterSplit?: number;
 };
 
 /** 17 rows (Figma "of 17"), newest first. */

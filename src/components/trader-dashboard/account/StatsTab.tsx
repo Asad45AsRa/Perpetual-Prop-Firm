@@ -21,7 +21,20 @@ function StatList({ rows }: { rows: StatLine[] }) {
 /** One colour per holding-time bucket; the summary bar and the row dots use the same colours. */
 const BUCKET_COLORS = ["#5B86F5", "#47A847", "#2BB3A3", "#9B7BF5", "#E8C547", "#F5A623", "#C71919"];
 
-function HoldingTime() {
+/** Live: closed trades sorted into the same holding-time buckets, from their real open -> close time. */
+function liveHoldBuckets(durations: number[]) {
+  const edges = [60, 300, 900, 3_600, 14_400, 86_400, Infinity];
+  const buckets = holdBuckets.map((b) => ({ label: b.label, count: 0 }));
+  for (const d of durations) buckets[edges.findIndex((e) => d < e)].count += 1;
+  const avg = durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
+  const m = Math.round(avg / 60);
+  const average = !durations.length ? "—" : avg < 60 ? `${Math.round(avg)}s` : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+  return { buckets, average };
+}
+
+function HoldingTime({ buckets = holdBuckets, average = averageHold }: { buckets?: { label: string; count: number }[]; average?: string } = {}) {
+  const holdBuckets = buckets;
+  const averageHold = average;
   const total = holdBuckets.reduce((s, b) => s + b.count, 0);
   const common = holdBuckets.reduce((a, b) => (b.count > a.count ? b : a));
   return (
@@ -29,7 +42,7 @@ function HoldingTime() {
       strip
       title="Holding time"
       subtitle="How long positions stay open"
-      action={<GoldChip>Most common: {common.label}</GoldChip>}
+      action={<GoldChip>Most common: {total ? common.label : "—"}</GoldChip>}
       bodyClassName="px-[16px] pb-[20px]"
     >
       <div className="flex gap-[40px] pt-[18px]">
@@ -44,7 +57,7 @@ function HoldingTime() {
       </div>
 
       {/* Distribution bar: each bucket's share, in its colour (Figma: orange 4–24h, red over 24h). */}
-      <div role="img" aria-label={holdBuckets.filter((b) => b.count).map((b) => `${b.label} ${Math.round((b.count / total) * 100)}%`).join(", ")} className="mt-[18px] flex h-[6px] gap-[3px]">
+      <div role="img" aria-label={total ? holdBuckets.filter((b) => b.count).map((b) => `${b.label} ${Math.round((b.count / total) * 100)}%`).join(", ") : "No closed trades yet"} className="mt-[18px] flex h-[6px] gap-[3px]">
         {holdBuckets.map((b, i) =>
           b.count ? <span key={b.label} className="h-full" style={{ flexGrow: b.count, background: BUCKET_COLORS[i] }} /> : null,
         )}
@@ -267,6 +280,8 @@ function LiveStats({ live }: { live: LiveAccountData }) {
           <StatList rows={pace} />
         </Card>
       </div>
+      {/* Real open -> close times of the closed trades */}
+      <HoldingTime {...liveHoldBuckets(trades.flatMap((t) => (t.durationSec != null ? [t.durationSec] : [])))} />
       <div className="grid gap-[16px] lg:grid-cols-2">
         {sideRows.map((r) => (
           <SideCard key={r.side} s={r} />

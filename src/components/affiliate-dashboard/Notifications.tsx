@@ -4,8 +4,40 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { BarChart3 } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { DASH_ASSETS, notifications as seed, type Notification } from "./data";
+import { DASH_ASSETS, type Notification } from "./data";
+
+const ICONS: Notification["icon"][] = ["certificates", "referrals", "commissions", "leaderboard", "giveaways", "payouts"];
+
+/** "2026-12-10T21:04:00Z" -> "5m ago" / "3h ago" / "Dec 10". */
+function ago(iso: string) {
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return iso;
+  const m = Math.max(0, Math.round((Date.now() - t) / 60_000));
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  if (m < 24 * 60) return `${Math.round(m / 60)}h ago`;
+  return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+type FeedItem = { id: string; icon?: string; kind?: string; title: string; body: string; href: string; time: string; unread?: boolean };
+const READ_KEY = "perpeye.notifications.read";
+const readIds = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(READ_KEY) ?? "[]");
+  } catch {
+    return [];
+  }
+};
+const saveRead = (ids: string[]) => {
+  try {
+    localStorage.setItem(READ_KEY, JSON.stringify(ids.slice(-500)));
+  } catch {
+    // storage blocked: read state lasts for this visit only
+  }
+};
 
 function NotificationIcon({ icon }: { icon: Notification["icon"] }) {
   if (icon === "leaderboard") return <BarChart3 aria-hidden className="h-[16px] w-[16px] text-white" strokeWidth={1.6} />;
@@ -13,9 +45,31 @@ function NotificationIcon({ icon }: { icon: Notification["icon"] }) {
   return <Image src={`${DASH_ASSETS}/icons/${icon}.svg`} alt="" width={size} height={size} unoptimized loading="eager" style={{ width: size, height: size }} />;
 }
 
-/** Topbar bell + notifications dropdown (Figma "Notifications"): header with Mark all as read, list with unread dots. */
-export function Notifications() {
-  const [items, setItems] = useState<Notification[]>(seed);
+/**
+ * Topbar bell + notifications dropdown (Figma "Notifications"): header with Mark all as read, list with unread dots.
+ * affiliate: GET /affiliates/notifications (read state saved by the backend).
+ * trader:    GET /trading/notifications (the trader's own events: activations, breaches, target reached, payouts);
+ *            read state kept in this browser, the events themselves have no read flag.
+ */
+export function Notifications({ source = "trader" }: { source?: "trader" | "affiliate" } = {}) {
+  const queryClient = useQueryClient();
+  const feed = useQuery({
+    queryKey: ["notifications", source],
+    queryFn: () => api<{ items: FeedItem[] }>(source === "affiliate" ? "/affiliates/notifications" : "/trading/notifications"),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const [read, setRead] = useState<string[]>([]);
+  useEffect(() => setRead(readIds()), []);
+  const items: Notification[] = (feed.data?.items ?? []).map((n) => ({
+    id: n.id,
+    icon: n.kind === "payout" ? "payouts" : ICONS.includes(n.icon as Notification["icon"]) ? (n.icon as Notification["icon"]) : "leaderboard",
+    title: n.title,
+    body: n.body,
+    href: n.href || "#",
+    time: ago(n.time),
+    unread: source === "affiliate" ? !!n.unread : !read.includes(n.id),
+  }));
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -60,11 +114,22 @@ export function Notifications() {
   }, [open]);
 
   const markAllRead = () => {
-    // TODO(backend): persist read state.
-    setItems((list) => list.map((n) => ({ ...n, unread: false })));
+    if (source === "affiliate") {
+      void api("/affiliates/notifications/read-all", { method: "POST" }).then(() => queryClient.invalidateQueries({ queryKey: ["notifications", source] }));
+      return;
+    }
+    const next = [...new Set([...read, ...items.map((n) => n.id)])];
+    setRead(next);
+    saveRead(next);
   };
   const markRead = (id: string) => {
-    setItems((list) => list.map((n) => (n.id === id ? { ...n, unread: false } : n)));
+    if (source === "affiliate") {
+      void api(`/affiliates/notifications/${id}/read`, { method: "POST" }).then(() => queryClient.invalidateQueries({ queryKey: ["notifications", source] }));
+    } else if (!read.includes(id)) {
+      const next = [...read, id];
+      setRead(next);
+      saveRead(next);
+    }
     setOpen(false);
   };
 

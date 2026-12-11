@@ -9,7 +9,8 @@ import { useSiteContent, type FaqContent } from "@/lib/siteContent";
 import { CheckoutPage } from "@/components/sections/Checkoutpage";
 import { DEFAULT_FAQS } from "@/components/sections/Faq";
 import { Panel, PanelTitle } from "@/components/affiliate-dashboard/Panel";
-import { TRADER_BASE, trader } from "../data";
+import { TRADER_BASE } from "../data";
+import { useMe } from "../traderApi";
 
 const STEPS = [
   { title: "Start Your Challenge", body: "Compare the live account options, see every rule before paying and complete one secure checkout." },
@@ -108,10 +109,11 @@ function Faqs() {
 
 /** Trader dashboard "Challenges" (Figma 1603:914): step cards, the shared challenge configurator/checkout, demo banner, FAQs. */
 export function ChallengesView() {
+  const me = useMe().data;
   return (
     <div className="mt-[37px] flex flex-col gap-[16px]">
       <StepCards />
-      <CheckoutPage embedded accountEmail={trader.email} />
+      <CheckoutPage embedded accountEmail={me?.user.email ?? ""} />
       <DemoBanner />
       <Faqs />
     </div>

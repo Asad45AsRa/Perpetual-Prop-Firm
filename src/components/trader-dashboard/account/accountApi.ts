@@ -96,7 +96,7 @@ export function useAccountDashboard() {
       }
     : null;
 
-  return { mode, accounts, selectedId, select: setPicked, data };
+  return { mode, status, accounts, selectedId, select: setPicked, data };
 }
 
 /* ---------------- Derived views ---------------- */
