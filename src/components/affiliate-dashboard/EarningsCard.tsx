@@ -2,17 +2,16 @@
 
 import { useMemo, useRef, useState, type PointerEvent } from "react";
 import { cn } from "@/lib/utils";
-import { EARNING_RANGES, earningsSeries, earningsSummary, type EarningRange } from "./data";
+import { errorText } from "@/components/terminal/tradingApi";
+import { EARNING_RANGES, type EarningRange } from "./data";
+import { shortDay, usd, useEarnings, type RangeKey } from "./affiliateApi";
 import { Panel, PanelTitle, tabChip } from "./Panel";
 
-// Plot geometry from Figma: 542×184 plot, $0–$40 at 4.6px per dollar, bars up to 32px.
+// Plot geometry from Figma: 542×184 plot, bars up to 32px. The $ scale grows with the data ($40 minimum, as in Figma).
 const W = 542;
 const H = 184;
-const Y_MAX = 40;
 const BAR_W = 10.7;
 const BAR_MAX_H = 32;
-const Y_TICKS = [40, 30, 20, 10, 0];
-const X_LABEL_EVERY = 5;
 
 const SERIES = {
   earnings: { label: "Earnings", color: "#99804A", chip: "border-gold-accent bg-gold-accent/[0.12]" },
@@ -21,7 +20,14 @@ const SERIES = {
 } as const;
 type SeriesKey = keyof typeof SERIES;
 
-const y = (v: number) => H - (v / Y_MAX) * H;
+/** Top of the $ axis: 40, or the next multiple of 4 × a round step above the largest value. */
+const yMaxOf = (max: number) => {
+  if (max <= 40) return 40;
+  const step = 10 ** Math.floor(Math.log10(max / 4));
+  return Math.ceil(max / (4 * step)) * 4 * step;
+};
+
+const yOf = (v: number, max: number) => H - (v / max) * H;
 
 /** Smooth path through points (Catmull-Rom → cubic Bézier). */
 function smoothPath(pts: [number, number][]) {
@@ -45,21 +51,41 @@ export function EarningsCard() {
   const [hovering, setHovering] = useState(false);
   const plotRef = useRef<HTMLDivElement>(null);
 
-  // TODO(backend): fetch the series for `range`; mock data is the same for every range.
-  const data = earningsSeries;
-  const step = W / (data.length - 1);
-  const maxSignups = Math.max(...data.map((d) => d.signups));
+  const query = useEarnings(range.toLowerCase() as RangeKey);
+  const data = useMemo(
+    () =>
+      (query.data?.series ?? []).map((d) => ({ date: shortDay(d.date), earnings: Number(d.earnings), recurring: Number(d.recurring), signups: d.signups })),
+    [query.data],
+  );
+  const sum = query.data?.summary;
+  const summary = [
+    { label: "Total Referrals", value: sum ? String(sum.totalReferrals) : "—" },
+    { label: "Daily average", value: sum ? usd(sum.dailyAverage) : "—" },
+    { label: "Best day", value: sum?.bestDay ? usd(sum.bestDay.amount) : "—", sub: sum?.bestDay ? shortDay(sum.bestDay.date) : undefined },
+    {
+      label: "vs previous",
+      value: sum?.vsPrevious == null ? "—" : `${sum.vsPrevious > 0 ? "+" : ""}${sum.vsPrevious}%`,
+      sub: "same length period",
+      positive: (sum?.vsPrevious ?? 0) > 0,
+    },
+  ];
+  const yMax = yMaxOf(Math.max(0, ...data.map((d) => Math.max(d.earnings, d.recurring))));
+  const yTicks = [1, 0.75, 0.5, 0.25, 0].map((f) => yMax * f);
+  const y = (v: number) => yOf(v, yMax);
+  const step = W / Math.max(1, data.length - 1);
+  const maxSignups = Math.max(1, ...data.map((d) => d.signups));
+  const labelEvery = Math.max(1, Math.ceil(data.length / 6));
 
   const { earningsLine, earningsArea, recurringLine } = useMemo(() => {
-    const e = data.map((d, i) => [i * step, y(d.earnings)] as [number, number]);
-    const r = data.map((d, i) => [i * step, y(d.recurring)] as [number, number]);
+    const e = data.map((d, i) => [i * step, yOf(d.earnings, yMax)] as [number, number]);
+    const r = data.map((d, i) => [i * step, yOf(d.recurring, yMax)] as [number, number]);
     const line = e.map(([px, py], i) => `${i ? "L" : "M"}${px},${py}`).join(" ");
     return {
       earningsLine: line,
       earningsArea: `${line} L${W},${H} L0,${H} Z`,
       recurringLine: smoothPath(r),
     };
-  }, [data, step]);
+  }, [data, step, yMax]);
 
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const box = plotRef.current?.getBoundingClientRect();
@@ -74,8 +100,8 @@ export function EarningsCard() {
     if (e.pointerType !== "mouse") hide();
   };
 
-  const point = data[active];
-  const pct = (active / (data.length - 1)) * 100;
+  const point = data[Math.min(active, data.length - 1)] ?? { date: "", earnings: 0, recurring: 0, signups: 0 };
+  const pct = data.length > 1 ? (Math.min(active, data.length - 1) / (data.length - 1)) * 100 : 0;
 
   return (
     <Panel className="px-[16px] pb-[16px] pt-[16.7px] xl:min-h-[510px]">
@@ -99,7 +125,7 @@ export function EarningsCard() {
 
       {/* Summary strip */}
       <dl className="mt-[18px] grid grid-cols-2 gap-y-4 border-b-2 border-white/[0.06] bg-white/[0.03] px-[17px] py-[15px] backdrop-blur-[5px] sm:min-h-[96px] sm:grid-cols-[158fr_155fr_130fr_115fr] sm:gap-y-0">
-        {earningsSummary.map((s) => (
+        {summary.map((s) => (
           <div key={s.label} className="leading-[1.3]">
             <dt className="text-[12px] text-white/50">{s.label}</dt>
             <dd className={cn("mt-[2px] text-[24px] tracking-[-0.48px]", s.positive ? "text-[#47a847]" : "text-white")}>{s.value}</dd>
@@ -130,11 +156,16 @@ export function EarningsCard() {
 
       {/* Chart */}
       <div className="relative mt-[58px] h-[227px]">
-        {Y_TICKS.map((t, i) => (
-          <span key={t} className="absolute left-0 text-[12px] leading-[1.3] text-white/30" style={{ top: i * 46 }}>
-            ${t}
+        {yTicks.map((t, i) => (
+          <span key={i} className="absolute left-0 text-[12px] leading-[1.3] text-white/30" style={{ top: i * 46 }}>
+            ${Math.round(t)}
           </span>
         ))}
+        {query.error && (
+          <p role="alert" className="absolute inset-x-0 top-[80px] text-center text-[13px] text-red-400">
+            {errorText(query.error)}
+          </p>
+        )}
 
         <div
           ref={plotRef}
@@ -154,7 +185,7 @@ export function EarningsCard() {
                 <stop offset="0.5" stopColor="#99804A" stopOpacity="0" />
               </linearGradient>
             </defs>
-            {Y_TICKS.map((t) => (
+            {yTicks.map((t) => (
               <line key={t} x1="0" x2={W} y1={y(t)} y2={y(t)} stroke="white" strokeOpacity="0.1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
             ))}
             {visible.earnings && (
@@ -205,7 +236,7 @@ export function EarningsCard() {
         </div>
 
         {data.map((d, i) =>
-          i % X_LABEL_EVERY === 1 ? (
+          i % labelEvery === 0 ? (
             <span
               key={d.date}
               className="absolute top-[211px] -translate-x-1/2 whitespace-nowrap text-[12px] leading-[1.3] text-white/30"

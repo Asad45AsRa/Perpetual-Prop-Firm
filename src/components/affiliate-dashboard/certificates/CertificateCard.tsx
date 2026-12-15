@@ -1,18 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { AFFILIATE_BASE, currentUser, type CertificateLevel } from "../data";
-import { Panel, StatusChip } from "../Panel";
+import { errorText } from "@/components/terminal/tradingApi";
+import { useCertificates, type Certificate } from "../affiliateApi";
+import { Panel, PanelNote, StatusChip } from "../Panel";
 
-type Props = {
-  cert: CertificateLevel;
-  referrals: number;
-};
+type CertificateData = Certificate & { recipient: string; program: string };
 
-/** Draws a simple certificate PNG client-side until the designed artwork / backend render exists. */
-function renderCertificatePng(cert: CertificateLevel, name: string): string {
+/** Certificates page: GET /affiliates/certificates (one card per level). */
+export function CertificatesGrid() {
+  const { data, error } = useCertificates();
+  if (!data) return <Panel className="mt-[37px]">{error ? <PanelNote error>{errorText(error)}</PanelNote> : <PanelNote>Loading…</PanelNote>}</Panel>;
+  return (
+    <div className="mt-[37px] grid gap-[16px] md:grid-cols-2 xl:grid-cols-3">
+      {data.items.map((cert) => (
+        <CertificateCard key={cert.tier} cert={cert} referrals={data.referrals} />
+      ))}
+    </div>
+  );
+}
+
+/** Draws the certificate PNG client-side from GET /affiliates/certificates/:tier (no designed artwork / server render yet). */
+function renderCertificatePng(cert: CertificateData): string {
   const w = 1600;
   const h = 1000;
   const canvas = document.createElement("canvas");
@@ -35,7 +46,7 @@ function renderCertificatePng(cert: CertificateLevel, name: string): string {
   ctx.textAlign = "center";
   ctx.fillStyle = "#99804A";
   ctx.font = "500 28px system-ui, sans-serif";
-  ctx.fillText("PERPEYE AFFILIATE PROGRAM", w / 2, 220);
+  ctx.fillText(cert.program.toUpperCase(), w / 2, 220);
   ctx.fillStyle = "#FFFFFF";
   ctx.font = "400 72px system-ui, sans-serif";
   ctx.fillText("Certificate of Achievement", w / 2, 340);
@@ -44,13 +55,17 @@ function renderCertificatePng(cert: CertificateLevel, name: string): string {
   ctx.fillText("Proudly presented to", w / 2, 450);
   ctx.fillStyle = "#FFFFFF";
   ctx.font = "400 64px system-ui, sans-serif";
-  ctx.fillText(name, w / 2, 545);
+  ctx.fillText(cert.recipient, w / 2, 545);
   ctx.fillStyle = "#99804A";
   ctx.font = "400 36px system-ui, sans-serif";
   ctx.fillText(`Level ${cert.level} · ${cert.tier}`, w / 2, 660);
   ctx.fillStyle = "rgba(255,255,255,0.5)";
   ctx.font = "400 26px system-ui, sans-serif";
-  ctx.fillText(`${cert.range} · ${new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })}`, w / 2, 720);
+  const issued = new Date(cert.issuedAt ?? Date.now()).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  ctx.fillText(`${cert.range} referrals · ${issued}`, w / 2, 720);
+  ctx.fillStyle = "rgba(255,255,255,0.3)";
+  ctx.font = "400 20px system-ui, sans-serif";
+  ctx.fillText(`Certificate ID ${cert.certificateId ?? ""}`, w / 2, 860);
 
   return canvas.toDataURL("image/png");
 }
@@ -67,25 +82,29 @@ function LockIcon({ className }: { className?: string }) {
 }
 
 /** Figma "Certificates" card: preview, level + tier, status chip; Download/Share when unlocked, progress when locked. */
-export function CertificateCard({ cert, referrals }: Props) {
-  const unlocked = referrals >= cert.unlockAt;
+export function CertificateCard({ cert, referrals }: { cert: Certificate; referrals: number }) {
+  const { unlocked } = cert;
   const [notice, setNotice] = useState("");
   const headingId = `certificate-${cert.tier.toLowerCase()}`;
 
-  const download = () => {
-    // TODO(backend): serve the designed certificate render; for now use the artwork if present, else draw one.
-    const href = cert.preview ?? renderCertificatePng(cert, currentUser.name);
-    if (!href) return;
-    const a = document.createElement("a");
-    a.href = href;
-    a.download = `perpeye-certificate-level-${cert.level}-${cert.tier.toLowerCase()}.png`;
-    a.click();
+  const download = async () => {
+    setNotice("");
+    try {
+      const href = renderCertificatePng(await api<CertificateData>(`/affiliates/certificates/${cert.tier}`));
+      if (!href) return;
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = `perpeye-certificate-level-${cert.level}-${cert.tier.toLowerCase()}.png`;
+      a.click();
+    } catch (e) {
+      setNotice(errorText(e));
+    }
   };
 
   const share = async () => {
-    // TODO(backend): public certificate URL.
-    const url = `${window.location.origin}${AFFILIATE_BASE}/certificates/${cert.tier.toLowerCase()}`;
-    const data = { title: `Perpeye ${cert.tier} certificate`, text: `I reached Level ${cert.level} · ${cert.tier} in the Perpeye affiliate program.`, url };
+    // shortcut: no public certificate page exists, so this shares the public affiliate program page; add a verify URL when the API has one.
+    const url = `${window.location.origin}/affiliates`;
+    const data = { title: `Perpeye ${cert.tier} certificate`, text: `I reached Level ${cert.level} · ${cert.tier} in the Perpeye affiliate program (certificate ${cert.certificateId}).`, url };
     try {
       if (navigator.share) {
         await navigator.share(data);
@@ -107,11 +126,7 @@ export function CertificateCard({ cert, referrals }: Props) {
       {/* Preview */}
       <div className="relative aspect-[7/4] overflow-hidden border-[0.7px] border-white/[0.06] bg-[#0A0A0A]">
         {unlocked ? (
-          cert.preview ? (
-            <Image src={cert.preview} alt={`Level ${cert.level} ${cert.tier} certificate preview`} fill sizes="(min-width: 1280px) 330px, 90vw" className="object-cover" />
-          ) : (
-            <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,255,255,0.08),transparent_60%)]" />
-          )
+          <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(255,255,255,0.08),transparent_60%)]" />
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center px-[16px] text-center">
             <LockIcon className="h-[36px] w-[36px]" />
@@ -126,7 +141,7 @@ export function CertificateCard({ cert, referrals }: Props) {
           <p className="text-[12px] leading-[1.3] text-white/50">
             Level {cert.level} · <span className="text-white">{cert.tier}</span>
           </p>
-          <p className="mt-[4px] text-[12px] leading-[1.3] text-white/50">{cert.range}</p>
+          <p className="mt-[4px] text-[12px] leading-[1.3] text-white/50">{cert.range} referrals</p>
         </div>
         <StatusChip tone={unlocked ? "green" : "muted"} className="h-[22px] shrink-0 text-[11px] leading-none">
           {unlocked ? "Unlocked" : "Locked"}
@@ -165,7 +180,7 @@ export function CertificateCard({ cert, referrals }: Props) {
             aria-valuenow={Math.min(referrals, cert.unlockAt)}
             className="h-[4px] w-full rounded-full bg-white/[0.06]"
           >
-            <div className="h-full rounded-full bg-[linear-gradient(90deg,#99804A,#FFFFFF)]" style={{ width: `${Math.min(referrals / cert.unlockAt, 1) * 100}%` }} />
+            <div className="h-full rounded-full bg-[linear-gradient(90deg,#99804A,#FFFFFF)]" style={{ width: `${cert.unlockAt > 0 ? Math.min(referrals / cert.unlockAt, 1) * 100 : 100}%` }} />
           </div>
           <p className="mt-[8px] text-[11px] leading-[1.3] text-white/30">
             {referrals} of {cert.unlockAt} referrals

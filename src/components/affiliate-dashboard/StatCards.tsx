@@ -1,6 +1,11 @@
+"use client";
+
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { stats, type StatCardData } from "./data";
+import { errorText } from "@/components/terminal/tradingApi";
+import { DASH_ASSETS, type StatCardData } from "./data";
+import { useCommissionSummary, useOverview, usd } from "./affiliateApi";
+import { Panel, PanelNote } from "./Panel";
 
 function StatCard({ label, value, icon, iconSize, delta, caption, sparkline, highlight }: StatCardData) {
   return (
@@ -66,12 +71,74 @@ function StatCard({ label, value, icon, iconSize, delta, caption, sparkline, hig
   );
 }
 
-export function StatCards({ items = stats }: { items?: StatCardData[] }) {
+export function StatCards({ items }: { items: StatCardData[] }) {
   return (
     <div className="grid grid-cols-1 gap-[16px] min-[520px]:grid-cols-2 xl:grid-cols-4">
       {items.map((s) => (
         <StatCard key={s.label} {...s} />
       ))}
     </div>
+  );
+}
+
+const DASH = "—";
+
+/** Overview cards: GET /affiliates/overview. */
+export function OverviewStats() {
+  const { data, error } = useOverview();
+  if (error) return <Panel><PanelNote error>{errorText(error)}</PanelNote></Panel>;
+  const s = data?.stats;
+  return (
+    <StatCards
+      items={[
+        {
+          label: "Total Referrals",
+          value: s ? String(s.totalReferrals) : DASH,
+          icon: `${DASH_ASSETS}/icons/stat-referrals.svg`,
+          iconSize: 22,
+          delta: s && `+${s.referralsThisMonth} this month`,
+          sparkline: `${DASH_ASSETS}/sparkline-referrals.svg`,
+        },
+        {
+          label: "Total Commissions",
+          value: s ? usd(s.totalCommissions) : DASH,
+          icon: `${DASH_ASSETS}/icons/stat-commissions.svg`,
+          iconSize: 21,
+          delta: s && `+${usd(s.commissionsThisMonth)} this month`,
+          sparkline: `${DASH_ASSETS}/sparkline-commissions.svg`,
+        },
+        {
+          label: "Pending Payout",
+          value: s ? usd(s.pendingPayout) : DASH,
+          icon: `${DASH_ASSETS}/icons/stat-payout.svg`,
+          iconSize: 21,
+          caption: s && (Number(s.inHold) > 0 ? `${usd(s.inHold)} still in hold` : "Ready to withdraw"),
+          highlight: true,
+        },
+        {
+          label: "Conversion Rate",
+          value: s ? `${s.conversionRate}%` : DASH,
+          icon: `${DASH_ASSETS}/icons/stat-conversion.svg`,
+          iconSize: 21,
+          caption: s ? `${s.clicks} clicks · ${s.signups} signups` : "Clicks to signups",
+        },
+      ]}
+    />
+  );
+}
+
+/** Commissions page cards: GET /affiliates/commissions/summary. */
+export function CommissionStats() {
+  const { data, error } = useCommissionSummary();
+  if (error) return <Panel><PanelNote error>{errorText(error)}</PanelNote></Panel>;
+  return (
+    <StatCards
+      items={[
+        { label: "Commission rate", value: data ? `${data.commissionPct}%` : DASH, caption: data && `Level ${data.level}`, icon: `${DASH_ASSETS}/icons/stat-commission-rate.svg`, iconSize: 21 },
+        { label: "Recurring", value: data ? `${data.recurringPct}%` : DASH, caption: "On renewals", icon: `${DASH_ASSETS}/icons/stat-recurring.svg`, iconSize: 21 },
+        { label: "This month", value: data ? usd(data.thisMonth) : DASH, caption: "Earned so far", icon: `${DASH_ASSETS}/icons/stat-this-month.svg`, iconSize: 20 },
+        { label: "All time", value: data ? usd(data.allTime) : DASH, caption: "Since you joined", icon: `${DASH_ASSETS}/icons/stat-all-time.svg`, iconSize: 21 },
+      ]}
+    />
   );
 }

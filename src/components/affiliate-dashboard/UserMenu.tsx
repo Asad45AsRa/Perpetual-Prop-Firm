@@ -6,6 +6,8 @@ import Link from "next/link";
 import { Check, Link2, LogOut, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AFFILIATE_PROFILE, currentUser } from "./data";
+import { useReferralLink } from "./affiliateApi";
+import { useMe } from "@/components/trader-dashboard/traderApi";
 
 const item =
   "flex h-[40px] w-full items-center gap-[8px] border-t-[0.7px] border-white/[0.06] px-[12px] text-left text-[12px] leading-normal sm:h-[44px] sm:px-[14px] sm:text-[13px] text-white/50 outline-none transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:bg-white/[0.06] focus-visible:text-white";
@@ -61,9 +63,14 @@ export function UserMenu({ user, onSignOut }: { user?: MenuUser; onSignOut?: () 
     items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
   };
 
+  // Real referral link, only asked for when the user has the affiliate portal (a trader gets no item and no request)
+  const isAffiliate = useMe().data?.user.portals.includes("AFFILIATE") ?? false;
+  const referralLink = useReferralLink(isAffiliate).data?.link;
+
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(currentUser.referralLink);
+      if (!referralLink) return;
+      await navigator.clipboard.writeText(referralLink);
       setCopied(true);
     } catch {
       // Clipboard blocked (e.g. insecure context): leave the menu open so nothing is lost.
@@ -116,14 +123,16 @@ export function UserMenu({ user, onSignOut }: { user?: MenuUser; onSignOut?: () 
           <User aria-hidden className="h-[15px] w-[15px]" />
           My Profile
         </Link>
-        <button type="button" role="menuitem" onClick={copyLink} className={item}>
-          {copied ? (
-            <Check aria-hidden className="h-[15px] w-[15px] text-[#47a847]" />
-          ) : (
-            <Link2 aria-hidden className="h-[15px] w-[15px] -rotate-45" />
-          )}
-          <span className={cn(copied && "text-[#47a847]")}>{copied ? "Copied" : "Copy referral link"}</span>
-        </button>
+        {referralLink && (
+          <button type="button" role="menuitem" onClick={copyLink} className={item}>
+            {copied ? (
+              <Check aria-hidden className="h-[15px] w-[15px] text-[#47a847]" />
+            ) : (
+              <Link2 aria-hidden className="h-[15px] w-[15px] -rotate-45" />
+            )}
+            <span className={cn(copied && "text-[#47a847]")}>{copied ? "Copied" : "Copy referral link"}</span>
+          </button>
+        )}
         {onSignOut && (
           <button type="button" role="menuitem" onClick={onSignOut} className={item}>
             <LogOut aria-hidden className="h-[15px] w-[15px]" />

@@ -18,6 +18,10 @@ export const startEmail = (email: string, referralCode?: string) =>
     body: { email, portal: "TRADER", ...(referralCode ? { referralCode } : {}) },
   });
 
+// Affiliate sign-up / sign-in (/affiliates/join): portal AFFILIATE needs the social platform and handle.
+export const startAffiliateEmail = (email: string, platform: string, handle: string) =>
+  api<{ ok: true }>("/auth/email/start", { method: "POST", body: { email, portal: "AFFILIATE", platform, handle } });
+
 export const resendEmail = (email: string) => api<{ ok: true }>("/auth/email/resend", { method: "POST", body: { email } });
 
 export const verifyEmail = (email: string, code: string) =>

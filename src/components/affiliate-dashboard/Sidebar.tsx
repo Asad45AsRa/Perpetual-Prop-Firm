@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { AFFILIATE_BASE, currentLevel, DASH_ASSETS } from "./data";
+import { AFFILIATE_BASE, DASH_ASSETS } from "./data";
+import { useCommissionSummary } from "./affiliateApi";
 import { SidebarIcon } from "./SidebarIcon";
 
 const NAV = [
@@ -19,6 +20,10 @@ const NAV = [
 
 
 function LevelCard() {
+  const { data } = useCommissionSummary();
+  if (!data) return null; // nothing until the real level is known (a failed load leaves the card out)
+  const currentLevel = { ...data.currentLevel, tier: data.currentLevel.level };
+
   return (
     <div className="relative h-[139px] w-[213px] overflow-hidden border-[0.563px] border-white/[0.13] bg-gold-accent/10 backdrop-blur-[8px]">
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-[-38.56px] h-[91px] w-[213px] -translate-x-1/2">
@@ -28,10 +33,10 @@ function LevelCard() {
         </div>
       </div>
       <p className="absolute left-[12px] top-[10.7px] text-[12px] leading-[1.3] text-white">
-        Current: {currentLevel.name}
+        Current: Level {currentLevel.levelNumber}
       </p>
       <p className="absolute left-[12px] top-[30.7px] text-[17px] leading-[1.3] tracking-[-0.34px] text-white">
-        {currentLevel.range}
+        {currentLevel.range} Referrals
       </p>
       <Image
         src={`${DASH_ASSETS}/level-${currentLevel.tier.toLowerCase()}.png`}

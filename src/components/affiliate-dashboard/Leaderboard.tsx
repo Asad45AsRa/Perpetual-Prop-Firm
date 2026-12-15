@@ -4,8 +4,11 @@
 import { useState } from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import { DASH_ASSETS, leaderboard, type Trader } from "./data";
-import { Panel, PanelTitle, StatusChip, PagerButton } from "./Panel";
+import { errorText } from "@/components/terminal/tradingApi";
+import { DEFAULT_AVATAR } from "@/components/trader-dashboard/traderApi";
+import { DASH_ASSETS } from "./data";
+import { usd, useLeaderboard, type BoardEntry } from "./affiliateApi";
+import { Panel, PanelNote, PanelTitle, StatusChip, PagerButton } from "./Panel";
 
 const PAGE_SIZE = 6;
 
@@ -18,15 +21,15 @@ export function Avatar({ src, size = 25 }: { src: string; size?: number }) {
   );
 }
 
-function Row({ t }: { t: Trader }) {
+function Row({ t }: { t: BoardEntry }) {
   return (
     <li className="grid h-[48px] grid-cols-[82px_1fr_auto] items-center border-b-[0.7px] border-white/[0.13] pl-px">
       <span className="text-[12px] leading-normal text-white/50">{String(t.rank).padStart(2, "0")}</span>
       <span className="flex min-w-0 items-center gap-[7px] text-[14px] leading-normal text-white">
-        <Avatar src={t.avatar} />
+        <Avatar src={t.avatar ?? DEFAULT_AVATAR} />
         <span className="truncate">{t.name}</span>
       </span>
-      <span className="text-right text-[14px] leading-normal text-[#47a847]">{t.earning}</span>
+      <span className="text-right text-[14px] leading-normal text-[#47a847]">{usd(t.earning)}</span>
     </li>
   );
 }
@@ -101,14 +104,15 @@ export function LeaderboardHeader({ period, podium, large }: { period: string; p
 
 export function Leaderboard() {
   const [page, setPage] = useState(0);
-  // TODO(backend): paginate server-side; mock data has a single page.
-  const pages = Math.max(1, Math.ceil(leaderboard.rows.length / PAGE_SIZE));
-  const rows = leaderboard.rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const { you } = leaderboard;
+  const { data, error, isPending } = useLeaderboard(page + 1, PAGE_SIZE);
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
+  const rows = data?.rows ?? [];
+  const you = data?.you;
+  const podium = (data?.podium ?? []).map((p) => ({ place: p.place, name: p.name, avatar: p.avatar ?? DEFAULT_AVATAR, earning: usd(p.earning) }));
 
   return (
     <Panel className="flex flex-col pb-[16px] xl:min-h-[833px]">
-      <LeaderboardHeader period={leaderboard.period} podium={leaderboard.podium} />
+      <LeaderboardHeader period={data?.period.label ?? ""} podium={podium} />
 
       {/* Table header bar spans the full card width */}
       <div className="grid h-[42px] shrink-0 grid-cols-[82px_1fr_auto] items-center bg-ink px-[17px] text-[12px] leading-[1.3] text-white/30">
@@ -122,6 +126,13 @@ export function Leaderboard() {
           <Row key={`${t.rank}-${t.name}`} t={t} />
         ))}
       </ol>
+      {error ? (
+        <PanelNote error>{errorText(error)}</PanelNote>
+      ) : isPending ? (
+        <PanelNote>Loading…</PanelNote>
+      ) : (
+        podium.length === 0 && <PanelNote>No commissions earned in this period yet.</PanelNote>
+      )}
 
       <div className="mt-[21px] flex justify-end gap-[9px] px-[16px]">
         <PagerButton label="Previous page" disabled={page === 0} onClick={() => setPage((p) => p - 1)} flip />
@@ -131,12 +142,12 @@ export function Leaderboard() {
       <div className="mt-auto px-[16px] pt-[32px]">
         <p className="pl-[5px] text-[12px] leading-[1.3] text-white/30">Your position</p>
         <div className="mx-[4.5px] mt-[11px] grid h-[48px] grid-cols-[75px_1fr_auto] items-center border-l-2 border-gold-accent bg-[linear-gradient(90deg,rgba(153,128,74,0.15),rgba(153,128,74,0))] pl-[14px] pr-[18px]">
-          <span className="text-[12px] leading-normal text-white/50">{you.rank}</span>
+          <span className="text-[12px] leading-normal text-white/50">{you?.rank ?? "—"}</span>
           <span className="flex min-w-0 items-center gap-[7px] text-[14px] leading-normal text-white">
-            <Avatar src={you.avatar} />
-            <span className="truncate">{you.name}</span>
+            <Avatar src={you?.avatar ?? DEFAULT_AVATAR} />
+            <span className="truncate">{you?.name ?? "—"}</span>
           </span>
-          <span className="text-right text-[14px] leading-normal text-[#47a847]">{you.earning}</span>
+          <span className="text-right text-[14px] leading-normal text-[#47a847]">{you ? usd(you.earning) : "—"}</span>
         </div>
         <p className="mt-[10px] pl-[5px] text-[12px] leading-[1.3] text-white/30">Leaderboard of live partners</p>
       </div>

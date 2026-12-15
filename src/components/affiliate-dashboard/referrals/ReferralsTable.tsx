@@ -1,17 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
-import {
-  allReferrals,
-  DASH_ASSETS,
-  REFERRAL_FILTERS,
-  REFERRALS_PAGE_SIZE,
-  type Referral,
-  type ReferralFilter,
-} from "../data";
-import { Panel, StatusChip } from "../Panel";
+import { errorText } from "@/components/terminal/tradingApi";
+import { DASH_ASSETS, REFERRAL_FILTERS, REFERRALS_PAGE_SIZE, type ReferralFilter } from "../data";
+import { shortDay, usd, useReferrals, type AffReferral } from "../affiliateApi";
+import { Panel, PanelNote, StatusChip } from "../Panel";
 
 // Same column split as the Overview "Recent referrals" table, stretched to the full width.
 const COLS = "grid grid-cols-[2fr_1.4fr_1.4fr_1fr] items-center pl-[15px] pr-[16px]";
@@ -20,13 +15,10 @@ export function ReferralsTable() {
   const [filter, setFilter] = useState<ReferralFilter>("All");
   const [page, setPage] = useState(0);
 
-  // TODO(backend): filter + paginate server-side.
-  const rows = useMemo(
-    () => (filter === "All" ? allReferrals : allReferrals.filter((r) => r.status === filter)),
-    [filter],
-  );
-  const pages = Math.max(1, Math.ceil(rows.length / REFERRALS_PAGE_SIZE));
-  const visible = rows.slice(page * REFERRALS_PAGE_SIZE, (page + 1) * REFERRALS_PAGE_SIZE);
+  const { data, error, isPending } = useReferrals(filter.toLowerCase(), page + 1, REFERRALS_PAGE_SIZE);
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / REFERRALS_PAGE_SIZE));
+  const visible = data?.items ?? [];
   const shown = page * REFERRALS_PAGE_SIZE + visible.length;
 
   return (
@@ -66,16 +58,16 @@ export function ReferralsTable() {
         </thead>
         <tbody className="flex flex-col gap-[9px]">
           {visible.map((r) => (
-            <tr key={r.user} className={cn(COLS, "h-[45px] bg-white/[0.03] text-[14px] leading-normal text-white")}>
+            <tr key={r.id} className={cn(COLS, "h-[45px] bg-white/[0.03] text-[14px] leading-normal text-white")}>
               <td className="flex min-w-0 items-center gap-[7px]">
                 <span aria-hidden className="h-[25px] w-[25px] shrink-0 rounded-full bg-white/30" />
                 <span className="truncate">{r.user}</span>
               </td>
-              <td>{r.date}</td>
+              <td>{shortDay(r.date)}</td>
               <td>
                 <Status r={r} />
               </td>
-              <td className="text-right">{r.commission}</td>
+              <td className="text-right">{usd(r.commission)}</td>
             </tr>
           ))}
         </tbody>
@@ -84,7 +76,7 @@ export function ReferralsTable() {
       {/* Mobile: one card per referral */}
       <ul className="mt-[16px] flex flex-col gap-[9px] sm:hidden">
         {visible.map((r) => (
-          <li key={r.user} className="bg-white/[0.03] px-[14px] py-[12px] text-[14px] leading-normal text-white">
+          <li key={r.id} className="bg-white/[0.03] px-[14px] py-[12px] text-[14px] leading-normal text-white">
             <div className="flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-[7px]">
                 <span aria-hidden className="h-[25px] w-[25px] shrink-0 rounded-full bg-white/30" />
@@ -93,18 +85,24 @@ export function ReferralsTable() {
               <Status r={r} />
             </div>
             <div className="mt-[8px] flex justify-between text-[12px] text-white/50">
-              <span>{r.date}</span>
-              <span className="text-[14px] text-white">{r.commission}</span>
+              <span>{shortDay(r.date)}</span>
+              <span className="text-[14px] text-white">{usd(r.commission)}</span>
             </div>
           </li>
         ))}
       </ul>
 
-      {visible.length === 0 && <p className="py-10 text-center text-[13px] text-white/50">No referrals yet.</p>}
+      {error ? (
+        <PanelNote error>{errorText(error)}</PanelNote>
+      ) : isPending ? (
+        <PanelNote>Loading…</PanelNote>
+      ) : (
+        visible.length === 0 && <PanelNote>{filter === "All" ? "No referrals yet." : `No ${filter.toLowerCase()} referrals.`}</PanelNote>
+      )}
 
       <div className="mt-[20px] flex flex-col gap-[12px] md:flex-row md:items-center md:justify-between">
         <p className="text-[12px] leading-[1.3] text-white/30" aria-live="polite">
-          Showing {String(shown).padStart(2, "0")} of {rows.length} referrals
+          Showing {String(shown).padStart(2, "0")} of {total} referrals
         </p>
         <Pagination page={page} pages={pages} onChange={setPage} />
       </div>
@@ -112,7 +110,7 @@ export function ReferralsTable() {
   );
 }
 
-function Status({ r }: { r: Referral }) {
+function Status({ r }: { r: AffReferral }) {
   return (
     <StatusChip tone={r.status === "Pending" ? "amber" : "green"} className="h-[22px] text-[12px] leading-normal sm:text-[14px]">
       {r.status}

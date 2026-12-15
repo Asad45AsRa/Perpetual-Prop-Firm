@@ -1,14 +1,32 @@
+"use client";
 /* eslint-disable @next/next/no-img-element -- decorative glow SVG */
 import Image from "next/image";
-import { DASH_ASSETS, levelProgress } from "./data";
-import { Panel, PanelTitle } from "./Panel";
+import { errorText } from "@/components/terminal/tradingApi";
+import { DASH_ASSETS } from "./data";
+import { LEVEL_ART, useOverview } from "./affiliateApi";
+import { Panel, PanelNote, PanelTitle } from "./Panel";
+
+/** Fill of the track (0–1): milestones are evenly spaced, so fill segment by segment. */
+export function trackFill(referrals: number, mins: number[]) {
+  if (mins.length < 2) return 1;
+  for (let i = 0; i < mins.length - 1; i++) {
+    if (referrals < mins[i + 1]) return (i + (referrals - mins[i]) / (mins[i + 1] - mins[i])) / (mins.length - 1);
+  }
+  return 1;
+}
 
 /**
  * Figma: 1110×176 panel. Track runs between the first and last milestone centres
  * (12px, white/6, round caps); the fill is a #99804A → white gradient.
  */
 export function LevelProgress() {
-  const { referrals, target, progress, milestones } = levelProgress;
+  const { data, error } = useOverview();
+  if (error) return <Panel className="h-[176px]"><PanelNote error>{errorText(error)}</PanelNote></Panel>;
+  const lp = data?.levelProgress;
+  const referrals = lp?.referrals ?? 0;
+  const milestones = lp?.milestones ?? [];
+  const target = lp?.nextLevelAt ?? referrals;
+  const progress = trackFill(referrals, milestones.map((m) => m.minReferrals));
 
   return (
     <Panel className="h-[176px] px-[16px] pt-[16.7px]">
@@ -20,7 +38,7 @@ export function LevelProgress() {
 
       <PanelTitle>Level progress</PanelTitle>
       <p className="mt-[9px] text-[12px] leading-normal text-white/50">
-        {referrals} of {target} referrals to reach 51–250 level
+        {!lp ? "Loading…" : lp.nextLevel ? `${referrals} of ${lp.nextLevelAt} referrals to reach ${lp.nextLevel}` : `${referrals} referrals · top level reached`}
       </p>
 
       <div
@@ -41,13 +59,13 @@ export function LevelProgress() {
 
         <ol className="relative flex h-full justify-between">
           {milestones.map((m) => (
-            <li key={m.label} className="relative flex w-[44px] flex-col items-center">
+            <li key={m.level} className="relative flex w-[44px] flex-col items-center">
               <span className="relative flex h-[44px] w-[44px] items-center justify-center rounded-full">
                 <Image src={`${DASH_ASSETS}/level-node.svg`} alt="" fill unoptimized />
-                <Image src={m.image} alt="" width={m.w} height={m.h} sizes="30px" className="relative object-cover" style={{ width: m.w, height: m.h }} />
+                <Image src={LEVEL_ART[m.level].image} alt="" width={LEVEL_ART[m.level].w} height={LEVEL_ART[m.level].h} sizes="30px" className="relative object-cover" style={{ width: LEVEL_ART[m.level].w, height: LEVEL_ART[m.level].h }} />
               </span>
-              <span className="absolute top-[55px] whitespace-nowrap text-[14px] leading-normal text-white/50">
-                {m.label}
+              <span className={`absolute top-[55px] whitespace-nowrap text-[14px] leading-normal ${m.reached ? "text-white" : "text-white/50"}`}>
+                {m.level} · {m.minReferrals}+
               </span>
             </li>
           ))}

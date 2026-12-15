@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, Pencil } from "lucide-react";
 import { GoldButton } from "@/components/affiliate-join/GoldButton";
-import { currentUser, REFERRAL_BASE } from "../data";
+import { errorText } from "@/components/terminal/tradingApi";
+import { useReferralLink } from "../affiliateApi";
 import { Panel } from "../Panel";
 import { EditReferralLinkModal } from "./EditReferralLinkModal";
 
@@ -11,10 +12,9 @@ import { EditReferralLinkModal } from "./EditReferralLinkModal";
 export function ReferralLinkBar() {
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
-  // TODO(backend): persist; for now the edited code lasts until the page reloads.
-  const [code, setCode] = useState(currentUser.referralCode);
-  const link = `${REFERRAL_BASE}${code}`;
-  const displayLink = link.replace(/^https?:\/\//, "");
+  const { data, error } = useReferralLink();
+  const link = data?.link ?? "";
+  const displayLink = error ? errorText(error) : data ? link.replace(/^https?:\/\//, "") : "Loading…";
 
   useEffect(() => {
     if (!copied) return;
@@ -23,6 +23,7 @@ export function ReferralLinkBar() {
   }, [copied]);
 
   const copy = async () => {
+    if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -44,6 +45,7 @@ export function ReferralLinkBar() {
           aria-label="Edit referral link"
           aria-haspopup="dialog"
           onClick={() => setEditing(true)}
+          disabled={!data}
           className="flex h-[41px] w-[41px] shrink-0 items-center justify-center border-[0.57px] border-white/[0.06] bg-white/[0.06] text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-accent"
         >
           <Pencil aria-hidden className="h-[15px] w-[15px]" />
@@ -69,7 +71,7 @@ export function ReferralLinkBar() {
         </span>
       </div>
 
-      <EditReferralLinkModal open={editing} onClose={() => setEditing(false)} currentCode={code} onSave={setCode} />
+      {data && <EditReferralLinkModal open={editing} onClose={() => setEditing(false)} currentCode={data.code} currentLink={data.link} />}
     </Panel>
   );
 }

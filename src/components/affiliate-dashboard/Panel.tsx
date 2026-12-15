@@ -143,3 +143,12 @@ export function StatusChip({
     </span>
   );
 }
+
+/** Loading / empty / error line inside a panel. */
+export function PanelNote({ children, error, className }: { children: ReactNode; error?: boolean; className?: string }) {
+  return (
+    <p role={error ? "alert" : undefined} className={cn("py-10 text-center text-[13px]", error ? "text-red-400" : "text-white/50", className)}>
+      {children}
+    </p>
+  );
+}

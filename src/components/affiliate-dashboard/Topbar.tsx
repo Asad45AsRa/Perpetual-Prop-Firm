@@ -4,11 +4,14 @@ import { usePathname } from "next/navigation";
 import { Menu } from "lucide-react";
 import { AFFILIATE_BASE, PAGE_HEADERS } from "./data";
 import { SignedInUserMenu } from "@/components/trader-dashboard/TraderShell";
+import { displayName, useMe } from "@/components/trader-dashboard/traderApi";
 import { Notifications } from "./Notifications";
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const pathname = usePathname();
+  const { data: me } = useMe();
   const header = PAGE_HEADERS[pathname] ?? PAGE_HEADERS[AFFILIATE_BASE];
+  const title = header === PAGE_HEADERS[AFFILIATE_BASE] ? `Welcome back${me ? `, ${displayName(me.user)}` : ""}` : header.title;
 
   return (
     <header className="flex items-start justify-between gap-4">
@@ -23,7 +26,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         </button>
         <div className="min-w-0">
           <h1 className="text-[28px] font-normal leading-[35px] tracking-[-0.7px] text-white sm:text-[35px]">
-            {header.title}
+            {title}
           </h1>
           <p className="mt-[8px] text-[14px] leading-[1.3] text-white/50">{header.subtitle}</p>
         </div>

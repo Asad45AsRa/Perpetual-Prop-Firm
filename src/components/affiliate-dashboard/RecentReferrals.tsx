@@ -1,12 +1,19 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { AFFILIATE_BASE, recentReferrals } from "./data";
-import { Panel, PanelTitle, StatusChip } from "./Panel";
+import { errorText } from "@/components/terminal/tradingApi";
+import { AFFILIATE_BASE } from "./data";
+import { shortDay, usd, useOverview } from "./affiliateApi";
+import { Panel, PanelNote, PanelTitle, StatusChip } from "./Panel";
 
 // Figma columns inside the 575px row: user @15, date @212, status @348, commission @488.
 const COLS = "grid grid-cols-[197fr_136fr_140fr_87fr] items-center pl-[15px] min-w-[520px]";
 
 export function RecentReferrals() {
+  const { data, error, isPending } = useOverview();
+  const rows = data?.recentReferrals ?? [];
+
   return (
     <Panel className="px-[16px] pb-[15px] pt-[16.7px] xl:min-h-[307px]">
       <div className="flex items-start justify-between">
@@ -30,21 +37,22 @@ export function RecentReferrals() {
             </tr>
           </thead>
           <tbody className="flex flex-col gap-[9px]">
-            {recentReferrals.map((r, i) => (
-              <tr key={i} className={cn(COLS, "h-[45px] bg-white/[0.03] text-[14px] leading-normal text-white backdrop-blur-[5px]")}>
+            {rows.map((r) => (
+              <tr key={r.id} className={cn(COLS, "h-[45px] bg-white/[0.03] text-[14px] leading-normal text-white backdrop-blur-[5px]")}>
                 <td className="flex items-center gap-[7px]">
                   <span aria-hidden className="h-[25px] w-[25px] shrink-0 rounded-full bg-white/30" />
                   {r.user}
                 </td>
-                <td>{r.date}</td>
+                <td>{shortDay(r.date)}</td>
                 <td>
-                  <StatusChip className="h-[22px] text-[14px] leading-normal">{r.status}</StatusChip>
+                  <StatusChip tone={r.status === "Pending" ? "amber" : "green"} className="h-[22px] text-[14px] leading-normal">{r.status}</StatusChip>
                 </td>
-                <td>{r.commission}</td>
+                <td>{usd(r.commission)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        {error ? <PanelNote error>{errorText(error)}</PanelNote> : isPending ? <PanelNote>Loading…</PanelNote> : rows.length === 0 && <PanelNote>No referrals yet.</PanelNote>}
       </div>
     </Panel>
   );

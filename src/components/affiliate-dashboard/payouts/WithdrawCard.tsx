@@ -4,11 +4,15 @@ import { useId, useState } from "react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { FieldError } from "@/components/affiliate-join/Field";
 import { GoldButton } from "@/components/affiliate-join/GoldButton";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { BSC_ADDRESS_PATTERN, DASH_ASSETS, formatUsd } from "../data";
+import { errorText } from "@/components/terminal/tradingApi";
+import { BSC_ADDRESS_PATTERN, DASH_ASSETS } from "../data";
+import { usd, type PayoutSummary } from "../affiliateApi";
 import { Panel } from "../Panel";
 
 const walletSchema = z.object({
@@ -16,48 +20,78 @@ const walletSchema = z.object({
 });
 type WalletValues = z.infer<typeof walletSchema>;
 
-const shorten = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "later");
 
-type Props = {
-  available: number;
-  minimum: number;
-  pendingApproval: number;
-  paidToDate: number;
-  wallet: string | null;
-  onSaveWallet: (address: string) => void;
-  onRequestWithdrawal: () => void;
-};
+/** Why "Request Withdrawal" is off (blockedReason of GET /affiliates/payouts/summary). */
+function blockedText(s: PayoutSummary) {
+  switch (s.blockedReason) {
+    case "NO_WALLET":
+      return "Save your BNB Smart Chain USDC wallet address to receive commission payouts.";
+    case "BELOW_MINIMUM":
+      return `You can withdraw once you have at least ${usd(s.minimum)} available.`;
+    case "WALLET_COOLDOWN":
+      return `Withdrawals are paused after a wallet change, until ${at(s.withdrawalsBlockedUntil)}.`;
+    case "PAYOUTS_PAUSED":
+      return "Payouts are paused for a moment. Try again later.";
+    case "ACCOUNT_SUSPENDED":
+      return "Your affiliate account is suspended. Contact support.";
+    default:
+      return `Payouts are sent to ${s.walletShort} on BNB Smart Chain.`;
+  }
+}
 
-/** Figma "Payouts" right card: balance, totals, payout wallet form, Request Withdrawal. */
-export function WithdrawCard({ available, minimum, pendingApproval, paidToDate, wallet, onSaveWallet, onRequestWithdrawal }: Props) {
-  const [open, setOpen] = useState(true); // Figma shows the wallet section expanded
+/** Figma "Payouts" right card: balance, totals, payout wallet form, Request Withdrawal (PUT /payouts/wallet, POST /payouts/withdraw). */
+export function WithdrawCard({ summary }: { summary: PayoutSummary }) {
+  const { wallet, walletShort, canWithdraw } = summary;
+  const available = Number(summary.available);
+  const minimum = Number(summary.minimum);
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(!wallet); // expanded until a wallet is saved
   const [notice, setNotice] = useState("");
+  const [failure, setFailure] = useState("");
+  const [withdrawing, setWithdrawing] = useState(false);
   const sectionId = useId();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["affiliate"] });
 
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<WalletValues>({ resolver: zodResolver(walletSchema), defaultValues: { address: wallet ?? "" } });
 
-  const saveWallet = (v: WalletValues) => {
-    // TODO(backend): save the payout wallet.
-    onSaveWallet(v.address);
-    setOpen(false);
-    setNotice("Payout wallet saved.");
+  const saveWallet = async (v: WalletValues) => {
+    setNotice("");
+    setFailure("");
+    try {
+      await api("/affiliates/payouts/wallet", { method: "PUT", body: { address: v.address } });
+      await refresh();
+      setOpen(false);
+      setNotice("Payout wallet saved.");
+    } catch (e) {
+      setError("address", { message: errorText(e) });
+    }
   };
 
-  const canWithdraw = !!wallet && available >= minimum;
-  const requestWithdrawal = () => {
-    // TODO(backend): create the withdrawal request.
-    onRequestWithdrawal();
-    setNotice(`Withdrawal of ${formatUsd(available)} requested. It’s now pending approval.`);
+  const requestWithdrawal = async () => {
+    setNotice("");
+    setFailure("");
+    setWithdrawing(true);
+    try {
+      const res = await api<{ payout: { amount: string } }>("/affiliates/payouts/withdraw", { method: "POST" });
+      setNotice(`Withdrawal of ${usd(res.payout.amount)} requested. It’s now pending approval.`);
+    } catch (e) {
+      setFailure(errorText(e));
+    } finally {
+      setWithdrawing(false);
+      await refresh();
+    }
   };
 
   return (
     <Panel className="self-start px-[16px] pb-[16px] pt-[16px]">
       <p className="text-[12px] leading-[1.3] text-white">Ready to withdraw</p>
-      <p className="mt-[6px] text-[35px] leading-[1.2] tracking-[-0.7px] text-white">{formatUsd(available)}</p>
+      <p className="mt-[6px] text-[35px] leading-[1.2] tracking-[-0.7px] text-white">{usd(summary.available)}</p>
 
       <div
         role="progressbar"
@@ -69,23 +103,29 @@ export function WithdrawCard({ available, minimum, pendingApproval, paidToDate, 
       >
         <div
           className="h-full rounded-full bg-[linear-gradient(90deg,#99804A,#FFFFFF)] transition-[width] duration-500"
-          style={{ width: `${Math.min(available / minimum, 1) * 100}%` }}
+          style={{ width: `${minimum > 0 ? Math.min(available / minimum, 1) * 100 : 100}%` }}
         />
       </div>
       <div className="mt-[6px] flex justify-between text-[11px] leading-[1.3] text-white/30">
         <span>Available commission</span>
-        <span>{formatUsd(minimum)} minimum</span>
+        <span>{usd(summary.minimum)} minimum</span>
       </div>
 
       <dl className="mt-[18px] flex flex-col gap-[8px] text-[12px] leading-[1.3]">
         <div className="flex justify-between">
           <dt className="text-white/50">Pending approval</dt>
-          <dd className="text-white">{formatUsd(pendingApproval)}</dd>
+          <dd className="text-white">{usd(summary.pendingApproval)}</dd>
         </div>
         <div className="flex justify-between">
           <dt className="text-white/50">Paid to date</dt>
-          <dd className="text-white">{formatUsd(paidToDate)}</dd>
+          <dd className="text-white">{usd(summary.paidToDate)}</dd>
         </div>
+        {Number(summary.inHold) > 0 && (
+          <div className="flex justify-between">
+            <dt className="text-white/50">In hold period</dt>
+            <dd className="text-white">{usd(summary.inHold)}</dd>
+          </div>
+        )}
       </dl>
 
       {/* Payout wallet (collapsible) */}
@@ -103,7 +143,7 @@ export function WithdrawCard({ available, minimum, pendingApproval, paidToDate, 
           <span className="min-w-0 flex-1 truncate text-[13px] leading-normal text-white">
             {wallet ? (
               <>
-                Payout wallet <span className="text-white/50">· {shorten(wallet)}</span>
+                Payout wallet <span className="text-white/50">· {walletShort}</span>
               </>
             ) : (
               "Add a payout wallet"
@@ -142,24 +182,20 @@ export function WithdrawCard({ available, minimum, pendingApproval, paidToDate, 
             Make sure your receiving wallet supports USDC on BNB Smart Chain (BEP-20)
           </p>
           <GoldButton type="submit" variant="white" disabled={isSubmitting} className="mt-[12px] h-[38px] text-[12px]">
-            Save Payout Wallet
+            {isSubmitting ? "Saving…" : "Save Payout Wallet"}
           </GoldButton>
         </form>
       </div>
 
-      <GoldButton onClick={requestWithdrawal} disabled={!canWithdraw} className="mt-[20px] text-[13px]">
-        Request Withdrawal
+      <GoldButton onClick={requestWithdrawal} disabled={!canWithdraw || withdrawing} className="mt-[20px] text-[13px]">
+        {withdrawing ? "Requesting…" : "Request Withdrawal"}
         <Image src={`${DASH_ASSETS}/icons/arrow-up-right.svg`} alt="" width={16} height={16} unoptimized className="h-[16px] w-[16px]" />
       </GoldButton>
       <p className="mt-[10px] text-[11px] leading-[1.4] text-white/30">
-        {!wallet
-          ? "Save your BNB Smart Chain USDC wallet address to receive commission payouts."
-          : available < minimum
-            ? `You can withdraw once you have at least ${formatUsd(minimum)} available.`
-            : `Payouts are sent to ${shorten(wallet)} on BNB Smart Chain.`}
+        {blockedText(summary)}
       </p>
-      <p role="status" className="mt-[6px] min-h-[15px] text-[11px] leading-[1.4] text-[#47a847]">
-        {notice}
+      <p role="status" className={cn("mt-[6px] min-h-[15px] text-[11px] leading-[1.4]", failure ? "text-red-400" : "text-[#47a847]")}>
+        {failure || notice}
       </p>
     </Panel>
   );

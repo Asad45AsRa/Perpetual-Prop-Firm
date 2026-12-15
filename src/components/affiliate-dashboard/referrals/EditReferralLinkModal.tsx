@@ -2,12 +2,15 @@
 
 import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
+import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FieldError } from "@/components/affiliate-join/Field";
 import { GoldButton } from "@/components/affiliate-join/GoldButton";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { REFERRAL_BASE, REFERRAL_CODE_PATTERN } from "../data";
+import { errorText } from "@/components/terminal/tradingApi";
+import { REFERRAL_CODE_PATTERN } from "../data";
 import { Modal } from "../Modal";
 
 const strip = (url: string) => url.replace(/^https?:\/\//, "");
@@ -26,17 +29,19 @@ type Props = {
   open: boolean;
   onClose: () => void;
   currentCode: string;
-  onSave: (code: string) => void;
+  currentLink: string;
 };
 
 /** Figma "Edit referral Link code": current link (read-only) + new code input + Save. */
-export function EditReferralLinkModal({ open, onClose, currentCode, onSave }: Props) {
+export function EditReferralLinkModal({ open, onClose, currentCode, currentLink }: Props) {
+  const queryClient = useQueryClient();
   const schema = useMemo(() => codeSchema(currentCode), [currentCode]);
 
   const {
     register,
     handleSubmit,
     reset,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { code: "" } });
 
@@ -45,10 +50,17 @@ export function EditReferralLinkModal({ open, onClose, currentCode, onSave }: Pr
     if (open) reset({ code: "" });
   }, [open, reset]);
 
-  const submit = (v: Values) => {
-    // TODO(backend): check availability + save the code via the affiliate API.
-    onSave(v.code);
-    onClose();
+  // Availability first (clear reason in the field), then PATCH; the PATCH re-checks on the server.
+  const submit = async (v: Values) => {
+    try {
+      const check = await api<{ available: boolean; reason: string | null }>(`/affiliates/referral-link/availability?code=${encodeURIComponent(v.code)}`);
+      if (!check.available) return setError("code", { message: check.reason ?? "This code is not available" });
+      await api("/affiliates/referral-link", { method: "PATCH", body: { code: v.code } });
+      await queryClient.invalidateQueries({ queryKey: ["affiliate"] });
+      onClose();
+    } catch (e) {
+      setError("code", { message: errorText(e) });
+    }
   };
 
   return (
@@ -63,8 +75,7 @@ export function EditReferralLinkModal({ open, onClose, currentCode, onSave }: Pr
       <form noValidate onSubmit={handleSubmit(submit)}>
         <p className="mb-[6px] text-[11px] leading-[1.3] text-white/50">Your current referral link</p>
         <p className="flex h-[38px] items-center truncate border-[0.7px] border-white/[0.06] bg-white/[0.06] px-[12px] text-[13px] leading-normal text-white">
-          {strip(REFERRAL_BASE)}
-          {currentCode}
+          {strip(currentLink)}
         </p>
 
         <label htmlFor="referral-code" className="mb-[6px] mt-[14px] block text-[11px] leading-[1.3] text-white/50">
@@ -86,7 +97,7 @@ export function EditReferralLinkModal({ open, onClose, currentCode, onSave }: Pr
         <FieldError id="referral-code-error" message={errors.code?.message} />
 
         <GoldButton type="submit" disabled={isSubmitting} className="mt-[18px]">
-          Save
+          {isSubmitting ? "Saving…" : "Save"}
         </GoldButton>
       </form>
     </Modal>

@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { ApiError } from "@/lib/api";
+import { resendEmail, saveProfile, startAffiliateEmail, usernameAvailable, verifyEmail } from "@/components/auth/authApi";
 import { AFFILIATE_DASHBOARD_ROUTE } from "./constants";
-import type { WelcomeValues } from "./schemas";
+import type { AvatarValues, CodeValues, UsernameValues, WelcomeValues } from "./schemas";
 import { Stepper } from "./Stepper";
 import { PromoPanel } from "./PromoPanel";
 import { WelcomeStep } from "./steps/WelcomeStep";
@@ -56,10 +58,69 @@ export function AffiliateJoinFlow() {
     setStep((s) => Math.min(s + 1, TOTAL_STEPS - 1));
   }, []);
 
-  // TODO(backend): wire these stubs to the auth API.
-  const onGoogle = () => console.info("[affiliate-join] Google sign-in not implemented yet");
-  const onResend = () => console.info("[affiliate-join] resend code to", draft.email);
-  const onCode = useCallback(() => next(), [next]);
+  // Real backend sign-in, same calls as the trader /login flow with portal AFFILIATE. Refs keep the callbacks stable:
+  // the code step re-submits when its onSubmit changes.
+  const [error, setError] = useState<string | null>(null);
+  const emailRef = useRef("");
+  const usernameRef = useRef("");
+  const busyRef = useRef(false);
+
+  const run = useCallback(async (fn: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong. Try again.");
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
+
+  const onWelcome = useCallback(
+    (v: WelcomeValues) =>
+      run(async () => {
+        emailRef.current = v.email.trim().toLowerCase();
+        await startAffiliateEmail(emailRef.current, v.platform, v.handle.trim());
+        next(v);
+      }),
+    [run, next],
+  );
+
+  const onGoogle = () => setError("Google sign-in is not set up yet. Use your email.");
+  const onResend = useCallback(() => void run(() => resendEmail(emailRef.current).then(() => undefined)), [run]);
+
+  // An existing affiliate with a finished profile goes straight to the dashboard
+  const onCode = useCallback(
+    ({ code }: CodeValues) =>
+      run(async () => {
+        const res = await verifyEmail(emailRef.current, code);
+        if (res.needsProfile) next();
+        else router.push(AFFILIATE_DASHBOARD_ROUTE);
+      }),
+    [run, next, router],
+  );
+
+  const onUsername = useCallback(
+    ({ username }: UsernameValues) =>
+      run(async () => {
+        const r = await usernameAvailable(username);
+        if (!r.available) throw new Error("That username is taken. Pick another one.");
+        usernameRef.current = username;
+        next({ username });
+      }),
+    [run, next],
+  );
+
+  const onAvatar = useCallback(
+    ({ avatar }: AvatarValues) =>
+      run(async () => {
+        await saveProfile(usernameRef.current, avatar);
+        router.push(AFFILIATE_DASHBOARD_ROUTE);
+      }),
+    [run, router],
+  );
 
   const withPromo = step > 0;
 
@@ -83,20 +144,26 @@ export function AffiliateJoinFlow() {
                 className={cn(withPromo && "lg:[&>section]:h-[425px]")}
               >
                 {step === 0 && (
-                  <WelcomeStep defaultValues={draft} onSubmit={(v) => next(v)} onGoogle={onGoogle} />
+                  <WelcomeStep defaultValues={draft} onSubmit={onWelcome} onGoogle={onGoogle} />
                 )}
                 {step === 1 && (
-                  <EmailCodeStep onSubmit={onCode} onResend={onResend} onBack={() => setStep(0)} />
+                  <EmailCodeStep onSubmit={onCode} onResend={onResend} onBack={() => { setError(null); setStep(0); }} />
                 )}
                 {step === 2 && (
-                  <UsernameStep defaultValue={draft.username} onSubmit={(v) => next(v)} />
+                  <UsernameStep defaultValue={draft.username} onSubmit={onUsername} />
                 )}
                 {step === 3 && (
-                  <AvatarStep onSubmit={() => router.push(AFFILIATE_DASHBOARD_ROUTE)} />
+                  <AvatarStep onSubmit={onAvatar} />
                 )}
               </motion.div>
             </AnimatePresence>
           </div>
+
+          {error && (
+            <p role="alert" className="mt-[12px] text-center text-[12px] text-[#E5484D]">
+              {error}
+            </p>
+          )}
 
           <Disclaimer className={withPromo ? "mt-[25px]" : "mt-[14px]"} />
         </div>
