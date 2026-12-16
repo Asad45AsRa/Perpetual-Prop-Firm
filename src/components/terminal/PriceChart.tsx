@@ -305,7 +305,7 @@ export function PriceChart({ market, onPickPrice }: { market: Market; onPickPric
 
       {/* OHLC legend (follows the crosshair) */}
       <p className="flex shrink-0 flex-wrap items-center gap-x-[8px] px-[16px] text-[12px] leading-none text-white/50">
-        <MarketIcon symbol={market.symbol} icon={market.icon} size={16} />
+        <MarketIcon symbol={market.symbol} icon={market.icon} fallbacks={market.logoFallbacks} size={16} />
         <span className="text-white">{market.symbol}</span> {interval.toUpperCase()} USD <span className="text-white/20">|</span> Trade-price candles
         <span>
           O <span className="text-white">{px(o?.open)}</span>

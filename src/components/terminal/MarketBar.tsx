@@ -27,7 +27,7 @@ export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook, feedSt
   return (
     <div className="flex h-[72px] items-center gap-[17px] bg-gold-accent/[0.09] pl-[11px] pr-[14px]">
       <button type="button" onClick={onPickMarket} aria-haspopup="dialog" className="flex h-[50px] w-[163px] shrink-0 items-center gap-[7px] bg-[rgba(183,156,96,0.1)] px-[11px] text-left hover:bg-[rgba(183,156,96,0.16)]">
-        <MarketIcon symbol={market.symbol} icon={market.icon} size={29} />
+        <MarketIcon symbol={market.symbol} icon={market.icon} fallbacks={market.logoFallbacks} size={29} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-[10px] text-[14px] leading-none text-white">
             {market.symbol}

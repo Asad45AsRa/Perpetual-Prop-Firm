@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { env } from "@/lib/env";
-import type { Candle, ChartInterval, Market } from "./data";
+import { setMarketLogo, type Candle, type ChartInterval, type Market } from "./data";
 
 /*
  * Terminal market data from OUR backend (it talks to Hyperliquid; the browser never does):
@@ -132,6 +132,9 @@ export type LiveTick = {
   maxLeverage?: number;
   takerFeeRate?: number;
   bookGroups?: string[];
+  /** Logo of the market (REST list only): custom admin logo or the Hyperliquid icon, plus fallback URLs. */
+  logoUrl?: string;
+  logoFallbacks?: string[];
 };
 
 const num = (v: unknown) => (v === null || v === undefined || v === "" ? NaN : Number(v));
@@ -155,6 +158,8 @@ function toTick(m: any, prev?: LiveTick): LiveTick {
     maxLeverage: Number.isFinite(num(m.maxLeverage)) ? num(m.maxLeverage) : prev?.maxLeverage,
     takerFeeRate: Number.isFinite(num(m.takerFeeRate)) ? num(m.takerFeeRate) : prev?.takerFeeRate,
     bookGroups: m.bookGroups ?? prev?.bookGroups,
+    logoUrl: typeof m.logoUrl === "string" && m.logoUrl ? m.logoUrl : prev?.logoUrl,
+    logoFallbacks: Array.isArray(m.logoFallbacks) ? (m.logoFallbacks as string[]) : prev?.logoFallbacks,
   };
 }
 
@@ -179,6 +184,8 @@ export function useMarketFeed() {
       api<{ markets: any[] }>("/terminal/markets")
         .then((r) => {
           if (!alive) return;
+          // Remember every logo by symbol, so the small terminal widgets can show it too
+          r.markets.forEach((m) => setMarketLogo(m.symbol, m.logoUrl, m.logoFallbacks ?? []));
           setTicks((prev) => ({ ...prev, ...Object.fromEntries(r.markets.map((m) => [m.symbol, toTick(m, prev[m.symbol])])) }));
           setRestError(null);
           setRestDone(true);
@@ -231,6 +238,9 @@ export function withLive(m: Market, t?: LiveTick): Market {
     maxLeverage: t.maxLeverage ?? m.maxLeverage,
     takerFee: t.takerFeeRate ?? m.takerFee,
     bookGroups: t.bookGroups,
+    // Logo from the backend; the built-in icon (if any) stays as the last fallback
+    icon: t.logoUrl ?? m.icon,
+    logoFallbacks: [...(t.logoFallbacks ?? []), ...(t.logoUrl && m.icon ? [m.icon] : [])],
   };
 }
 

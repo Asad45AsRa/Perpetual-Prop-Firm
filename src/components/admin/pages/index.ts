@@ -10,6 +10,7 @@ import { page as TradingActivity } from "./TradingActivity";
 import { page as RiskManagement } from "./RiskManagement";
 import { page as MarketManagement } from "./MarketManagement";
 import { page as AccountIssuance } from "./AccountIssuance";
+import { page as Challenges } from "./Challenges";
 import { page as KycReview } from "./KycReview";
 import { page as LedgerReconciliation } from "./LedgerReconciliation";
 import { page as ChallengePlans } from "./ChallengePlans";
@@ -57,6 +58,7 @@ export const PAGES: AdminPage[] = [
   RiskManagement,
   MarketManagement,
   AccountIssuance,
+  Challenges,
   KycReview,
   LedgerReconciliation,
   ChallengePlans,

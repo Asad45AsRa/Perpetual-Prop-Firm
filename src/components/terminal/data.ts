@@ -91,8 +91,10 @@ export type Market = {
   symbol: string;
   name: string;
   category: MarketCategory;
-  /** Only BTC has a Figma icon; the rest show a lettered badge. */
+  /** Logo URL sent by the backend (the same logo the admin Market Management page shows). Falls back to a lettered badge. */
   icon?: string;
+  /** Extra logo URLs tried in order when `icon` fails to load. */
+  logoFallbacks?: string[];
   maxLeverage: number;
   markPrice: number;
   oraclePrice: number;
@@ -123,6 +125,14 @@ export const MARKETS: Market[] = [
   perp({ symbol: "BTC", category: "Crypto", icon: `${TERMINAL_ASSETS}/btc.svg`, maxLeverage: 1, markPrice: 0, change24h: 0, volume24h: "—", openInterest: "—", fundingRate: 0 }),
   perp({ symbol: "ETH", category: "Crypto", maxLeverage: 1, markPrice: 0, change24h: 0, volume24h: "—", openInterest: "—", fundingRate: 0 }),
 ];
+
+/* ---------- Market logos ---------- */
+
+// Logos by symbol, filled from the backend market list. Lets small components (positions table, chart header)
+// show the right logo with only a symbol. The backend decides the logo (admin custom logo, Hyperliquid icon, fallbacks).
+const logoRegistry = new Map<string, { icon?: string; fallbacks: string[] }>();
+export const setMarketLogo = (symbol: string, icon: string | undefined, fallbacks: string[] = []) => void logoRegistry.set(symbol, { icon, fallbacks });
+export const getMarketLogo = (symbol: string) => logoRegistry.get(symbol);
 
 /** Backend MarketType -> terminal category tab. */
 const CATEGORY: Record<string, MarketCategory> = { CRYPTO: "Crypto", COMMODITY: "Commodities", FX: "FX", EQUITY: "Stocks", INDEX: "Indices" };

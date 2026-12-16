@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { Check } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { getMarketLogo } from "./data";
 
 /** Figma: 14px box, white/20 outline; checked = gold fill with a black tick. */
 export function Checkbox({
@@ -161,9 +161,33 @@ export function Dialog({ open, onClose, label, className, children }: { open: bo
   );
 }
 
-/** Market logo: Figma artwork when we have it, otherwise a gold lettered badge. */
-export function MarketIcon({ symbol, icon, size }: { symbol: string; icon?: string; size: number }) {
-  if (icon) return <Image src={icon} alt="" width={size} height={size} unoptimized className="shrink-0" style={{ width: size, height: size }} />;
+/**
+ * Market logo. The backend sends the logo URL plus fallback URLs (same data the admin Market Management page uses).
+ * When an image fails to load the next URL is tried; when all of them fail a gold lettered badge is shown.
+ * If no icon is passed, the logo registered for the symbol (see data.ts setMarketLogo) is used.
+ */
+export function MarketIcon({ symbol, icon, fallbacks, size }: { symbol: string; icon?: string; fallbacks?: string[]; size: number }) {
+  const known = getMarketLogo(symbol);
+  const urls = [icon ?? known?.icon, ...(fallbacks ?? known?.fallbacks ?? [])].filter((u, i, all): u is string => typeof u === "string" && u !== "" && all.indexOf(u) === i);
+  // Remember which symbol the failure count belongs to, so a new market always starts with its first URL
+  const [failed, setFailed] = useState({ symbol, count: 0 });
+  const count = failed.symbol === symbol ? failed.count : 0;
+  const src = urls[count];
+  if (src)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={src}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed({ symbol, count: count + 1 })}
+        className="shrink-0 rounded-full object-contain"
+        style={{ width: size, height: size }}
+      />
+    );
   return (
     <span aria-hidden className="flex shrink-0 items-center justify-center rounded-full bg-gold-accent/25 text-white" style={{ width: size, height: size, fontSize: size * 0.38 }}>
       {symbol.slice(0, 1)}

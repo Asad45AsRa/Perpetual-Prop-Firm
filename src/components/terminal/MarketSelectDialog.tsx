@@ -115,7 +115,7 @@ export function MarketSelectDialog({
               className="col-span-4 grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)] items-center text-left hover:opacity-80"
             >
               <span className="flex min-w-0 items-center">
-                <MarketIcon symbol={m.symbol} icon={m.icon} size={29} />
+                <MarketIcon symbol={m.symbol} icon={m.icon} fallbacks={m.logoFallbacks} size={29} />
                 <span className="ml-[6px] min-w-0">
                   <span className="flex items-center gap-[4px] text-[14px] leading-none text-white">
                     {m.symbol}
