@@ -66,7 +66,10 @@ const config: PageConfig = {
   allowCreate: false,
   allowDelete: false,
   columns: [
-    { key: "symbol", label: "Market" },
+    { key: "symbol", label: "Market", format: "market" },
+    { key: "price", label: "Price", format: "money" },
+    { key: "change24hPct", label: "24h", format: "percent" },
+    { key: "volume24h", label: "24h volume", format: "money" },
     { key: "category", label: "Category" },
     { key: "maxLeverage", label: "Max leverage", format: "multiplier" },
     { key: "fee", label: "Fee", format: "percent" },
@@ -87,6 +90,8 @@ const config: PageConfig = {
   toolbar: <SyncMarkets />,
   fields: [
     { key: "symbol", label: "Market", lockedOnEdit: true },
+    { key: "displayName", label: "Display name", help: "Shown to traders. Leave empty for the default (for example BTC-PERP)." },
+    { key: "logoUrl", label: "Logo URL (https)", help: "Leave empty to use the Hyperliquid icon." },
     { key: "maxLeverage", label: "Max leverage", type: "number", required: true },
     { key: "fee", label: "Fee (%)", type: "number", required: true },
     { key: "tickSize", label: "Tick size", type: "number", required: true },

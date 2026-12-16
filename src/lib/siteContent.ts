@@ -32,30 +32,10 @@ export type ContentRecord<T = unknown> = {
   history: { version: number; savedAt: string; savedBy: string; note: string; data: T }[];
 };
 
-/* ───────────────────────── Demo storage (used only while the admin runs in mock mode) ───────────────────────── */
-
-const MOCK = process.env.NEXT_PUBLIC_ADMIN_MOCK !== "false";
-export const MOCK_CONTENT_STORAGE_KEY = "perpeye-site-content";
-export const MOCK_CONTENT_EVENT = "perpeye-site-content-changed";
-
-export function readMockContent(): Partial<Record<ContentKey, ContentRecord>> {
-  try {
-    return JSON.parse(localStorage.getItem(MOCK_CONTENT_STORAGE_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-}
-
-export function writeMockContent(all: Partial<Record<ContentKey, ContentRecord>>) {
-  localStorage.setItem(MOCK_CONTENT_STORAGE_KEY, JSON.stringify(all));
-  window.dispatchEvent(new Event(MOCK_CONTENT_EVENT));
-}
-
 /* ───────────────────────── Public hook ───────────────────────── */
 
 // Returns the published content for `key`, or `fallback` while loading / when nothing is published yet.
-// Mock mode reads the browser storage that the admin editor writes to.
-// Real mode calls GET /public/content/:key -> { data: T | null }.
+// Calls GET /content/:key -> { data: T | null } (what an admin publishes in Website CMS).
 export function useSiteContent<T>(key: ContentKey, fallback: T): T {
   const [value, setValue] = useState<T>(fallback);
 
@@ -64,13 +44,8 @@ export function useSiteContent<T>(key: ContentKey, fallback: T): T {
 
     const load = async () => {
       try {
-        if (MOCK) {
-          const record = readMockContent()[key];
-          if (!cancelled) setValue((record?.published as T | null) ?? fallback);
-          return;
-        }
         const { api } = await import("@/lib/api");
-        const res = await api<{ data: T | null }>(`/public/content/${key}`);
+        const res = await api<{ data: T | null }>(`/content/${key}`);
         if (!cancelled) setValue(res.data ?? fallback);
       } catch {
         if (!cancelled) setValue(fallback);
@@ -78,15 +53,8 @@ export function useSiteContent<T>(key: ContentKey, fallback: T): T {
     };
 
     load();
-    if (!MOCK) return () => { cancelled = true; };
-
-    // Refresh when the admin publishes from another tab or from this one
-    window.addEventListener("storage", load);
-    window.addEventListener(MOCK_CONTENT_EVENT, load);
     return () => {
       cancelled = true;
-      window.removeEventListener("storage", load);
-      window.removeEventListener(MOCK_CONTENT_EVENT, load);
     };
     // `fallback` is a module-level constant on every call site, so it is intentionally not a dependency
     // eslint-disable-next-line react-hooks/exhaustive-deps

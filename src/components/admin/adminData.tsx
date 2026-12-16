@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminApi, USE_MOCK } from "./adminApi";
+import { adminApi } from "./adminApi";
 import { useAdminSession } from "./Adminauth";
 
 /* ───────────────────────── Realtime (WebSocket) ───────────────────────── */
@@ -18,7 +18,7 @@ const FALLBACK_POLL_MS = 15_000;
 // Resources that summarise everything, so they refresh on every event
 const ALWAYS_REFRESH = ["overview", "notifications", "me"];
 
-// One WebSocket for the whole console (in demo mode a built-in simulator plays the server). The server sends a tiny message when data changes:
+// One WebSocket for the whole console (ws://host/admin/ws). The server sends a tiny message when data changes:
 //   { "topic": "payouts" }  -> refetch queries of the "payouts" resource
 //   { }  (no topic)         -> refetch everything
 // The topic equals the endpoint segment (GET /admin/payouts -> "payouts").
@@ -41,23 +41,6 @@ export function AdminRealtime({ children }: { children: ReactNode }) {
           return !topic || resource === topic || ALWAYS_REFRESH.includes(resource);
         },
       });
-
-    // Demo mode: no server, so listen to the mock backend instead of a WebSocket
-    if (USE_MOCK) {
-      setStatus("live");
-      let stopSimulation = () => {};
-      let unsubscribe = () => {};
-      import("./mockApi").then((mock) => {
-        if (stopped) return;
-        unsubscribe = mock.subscribeMock(refetch);
-        stopSimulation = mock.startMockSimulation();
-      });
-      return () => {
-        stopped = true;
-        unsubscribe();
-        stopSimulation();
-      };
-    }
 
     const connect = () => {
       socket = new WebSocket(`${process.env.NEXT_PUBLIC_WS_URL}/admin/ws`);

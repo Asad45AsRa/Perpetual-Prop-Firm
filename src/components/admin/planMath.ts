@@ -74,7 +74,7 @@ export function checkCustomChoice(plan: Row, i: PlanInput): string[] {
   return problems;
 }
 
-// Used by the mock backend and as a reference for the real one: checks a plan row before it is saved.
+// Reference rules for a plan row: checks a plan row before it is saved.
 // Returns the first problem as text, or an empty string when the plan is valid.
 export function validatePlanRow(plan: Row): string {
   const numbers = ["capital", "price", "profitTarget", "dailyLoss", "maxLoss", "profitSplit"];

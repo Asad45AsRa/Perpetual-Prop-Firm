@@ -22,7 +22,9 @@ const KILL_LABELS: Record<string, string> = {
 
 // Which environment this console talks to. A wrong-environment mistake is the most expensive one.
 function EnvBadge() {
-  const env = process.env.NEXT_PUBLIC_ADMIN_MOCK !== "false" ? "DEMO DATA" : (process.env.NEXT_PUBLIC_APP_ENV ?? "production").toUpperCase();
+  // NEXT_PUBLIC_APP_ENV wins when it is set; otherwise a local API URL shows DEVELOPMENT and anything else PRODUCTION
+  const local = /localhost|127\.0\.0\.1/.test(process.env.NEXT_PUBLIC_API_URL ?? "");
+  const env = (process.env.NEXT_PUBLIC_APP_ENV ?? (local ? "development" : "production")).toUpperCase();
   const tone = env === "PRODUCTION" ? "bg-red-500/15 text-red-400" : "bg-gold/15 text-gold-light";
   return <span className={cn("px-2.5 py-1 text-[12px] tracking-wide", tone)}>{env}</span>;
 }

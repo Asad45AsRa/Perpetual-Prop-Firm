@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Card, formatDate, formatMoney, formatPnl, Pill, pnlClass, ProgressBar, StateMessage, statusTone, Table, timeAgo } from "./ui";
 import { useAdminQuery } from "./adminData";
 import type { ListResponse } from "./types";
@@ -7,16 +8,37 @@ import type { ListResponse } from "./types";
 export type ColumnSpec = {
   key: string; // field name in the JSON row
   label: string;
-  format?: "text" | "number" | "money" | "date" | "ago" | "status" | "pnl" | "percent" | "multiplier" | "hash" | "progress" | "bool";
+  format?: "text" | "number" | "money" | "date" | "ago" | "status" | "pnl" | "percent" | "multiplier" | "hash" | "progress" | "bool" | "market";
   sortable?: boolean; // default true for list pages; set false for computed columns the server cannot sort
   hidden?: boolean; // hidden until the user turns the column on
 };
 
 type Row = Record<string, unknown>;
 
+// Market name with its logo. The server sends logoUrl and logoFallbacks; when an image fails the next one is tried,
+// and a letter badge is shown when none loads.
+function MarketCell({ value, row }: { value: string; row?: Row }) {
+  const urls = [row?.logoUrl, ...(Array.isArray(row?.logoFallbacks) ? (row?.logoFallbacks as unknown[]) : [])].filter((u): u is string => typeof u === "string" && u !== "");
+  const [failed, setFailed] = useState(0);
+  const src = urls[failed];
+  return (
+    <span className="flex items-center gap-2">
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt="" width={22} height={22} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed((n) => n + 1)} className="h-[22px] w-[22px] shrink-0 rounded-full bg-white/10 object-contain" />
+      ) : (
+        <span className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px]">{value.slice(0, 1)}</span>
+      )}
+      <span>{String(row?.displayName ?? value)}</span>
+    </span>
+  );
+}
+
 export function renderCell(value: unknown, format: ColumnSpec["format"] = "text", row?: Row) {
   if (value === null || value === undefined || value === "") return <span className="text-white/25">-</span>;
   switch (format) {
+    case "market":
+      return <MarketCell value={String(value)} row={row} />;
     case "money":
       return formatMoney(Number(value));
     case "pnl":

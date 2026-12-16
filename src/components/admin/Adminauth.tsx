@@ -6,7 +6,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { TextField } from "@/components/auth/Field";
 import { OtpInput } from "@/components/auth/OtpInput";
 import { GoldButton } from "@/components/auth/GoldButton";
-import { adminApi, MOCK_BLOCKED, USE_MOCK } from "./adminApi";
+import { adminApi } from "./adminApi";
 import type { AccessLevel } from "./permissions";
 import { FaEye, FaEyeSlash } from "react-icons/fa6";
 import logo from '../../../public/images/nav/nav.png'
@@ -155,10 +155,12 @@ export function AdminLogo({ className = "h-9" }: { className?: string }) {
 
 /* ───────────────────────── API layer ───────────────────────── */
 
-// Endpoints (served by ./mockApi in demo mode, by the real backend otherwise):
+// Endpoints (served by the backend, /api/v1/admin/auth):
 //   POST /admin/auth/login      { email, password }        -> { challengeId }
 //   POST /admin/auth/verify-2fa { challengeId, code }      -> { user: AdminUser }  (sets the httpOnly cookie)
-function loginRequest(email: string, password: string): Promise<{ challengeId: string }> {
+// First sign-in (or after "Reset 2FA"): the backend also returns twoFactorSetupRequired and an otpauth URL to scan
+type LoginResult = { challengeId: string; twoFactorSetupRequired?: boolean; otpauthUrl?: string };
+function loginRequest(email: string, password: string): Promise<LoginResult> {
     return adminApi("/admin/auth/login", { method: "POST", body: { email, password } });
 }
 
@@ -178,6 +180,7 @@ export function AdminAuth() {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [challengeId, setChallengeId] = useState("");
+    const [setupUrl, setSetupUrl] = useState(""); // otpauth:// URL while two-step verification is being set up
     const [code, setCode] = useState("");
     const [attempts, setAttempts] = useState(0);
     const [error, setError] = useState("");
@@ -190,6 +193,7 @@ export function AdminAuth() {
         setAttempts(0);
         setPassword("");
         setShowPassword(false);
+        setSetupUrl("");
         setError(msg);
     };
 
@@ -198,8 +202,9 @@ export function AdminAuth() {
         setError("");
         setLoading(true);
         try {
-            const { challengeId } = await loginRequest(email.trim(), password);
-            setChallengeId(challengeId);
+            const result = await loginRequest(email.trim(), password);
+            setChallengeId(result.challengeId);
+            setSetupUrl(result.twoFactorSetupRequired ? (result.otpauthUrl ?? "") : "");
             setStep("otp");
         } catch (err) {
             setError(err instanceof Error ? err.message : "Could not sign in.");
@@ -279,20 +284,10 @@ export function AdminAuth() {
                                 {showPassword ? <FaEyeSlash size={16} /> : <FaEye size={16} />}
                             </button>
                         </div>
-                        {MOCK_BLOCKED && (
-                            <p role="alert" className="text-[14px] text-red-400">
-                                Demo data is switched on in a production build. Set NEXT_PUBLIC_ADMIN_MOCK=false and connect the backend.
-                            </p>
-                        )}
                         {error && <p role="alert" className="text-[14px] text-red-400">{error}</p>}
-                        <GoldButton type="submit" disabled={loading || !email || !password || MOCK_BLOCKED}>
+                        <GoldButton type="submit" disabled={loading || !email || !password}>
                             {loading ? "Checking…" : "Continue"}
                         </GoldButton>
-                        {USE_MOCK && (
-                            <p className="text-center text-[13px] text-white/30">
-                                Demo super admin: admin@perpeye.com / Admin@123 · moderator: mod@perpeye.com / Mod@123
-                            </p>
-                        )}
                     </form>
                 ) : (
                     <form onSubmit={submitCode} noValidate className="flex flex-col gap-6">
@@ -302,6 +297,20 @@ export function AdminAuth() {
                                 Enter the 6-digit code from your authenticator app for <span className="text-white/70">{email}</span>.
                             </p>
                         </div>
+                        {setupUrl && (
+                            <div className="border-[0.7px] border-gold/40 bg-gold/[0.06] p-4 text-[14px] text-white/70">
+                                <p className="text-white">First sign-in: set up your authenticator app</p>
+                                <p className="mt-1">
+                                    In Google Authenticator, Microsoft Authenticator or Authy choose <em>Enter a setup key</em> and type this key (account: {email}):
+                                </p>
+                                <p className="mt-2 select-all break-all font-mono text-[16px] tracking-wider text-gold-light">
+                                    {new URL(setupUrl).searchParams.get("secret")}
+                                </p>
+                                <a href={setupUrl} className="mt-2 inline-block text-gold-light underline">
+                                    Open in authenticator app (phone)
+                                </a>
+                            </div>
+                        )}
                         <OtpInput value={code} onChange={setCode} length={6} invalid={!!error} labelledBy="otp-title" />
                         {error && <p role="alert" className="text-[14px] text-red-400">{error}</p>}
                         <GoldButton type="submit" disabled={loading || code.length !== 6}>
@@ -310,7 +319,6 @@ export function AdminAuth() {
                         <button type="button" onClick={() => backToLogin()} className="text-[14px] text-white/40 hover:text-white">
                             Sign in with a different account
                         </button>
-                        {USE_MOCK && <p className="text-center text-[13px] text-white/30">Demo code: 123456</p>}
                     </form>
                 )}
             </div>
