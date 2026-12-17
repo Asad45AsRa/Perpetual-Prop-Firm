@@ -52,7 +52,8 @@ function Ring({ gauge }: { gauge: Gauge }) {
 }
 
 const stageOf = (a: TradingAccount): AccountStage =>
-  a.status === "BREACHED" || a.status === "CLOSURE_PENDING" ? "Breached" : a.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase";
+  // A breached funded account is stored as DISABLED (a breached challenge as BREACHED)
+  ["BREACHED", "DISABLED", "CLOSURE_PENDING"].includes(a.status) ? "Breached" : a.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase";
 
 const usd = (n: number) => formatUsd(Math.round(n));
 const sizeLabel = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}K` : usd(n));

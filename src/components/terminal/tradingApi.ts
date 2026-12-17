@@ -81,6 +81,8 @@ export type ApiOrder = {
   exitExecution?: "MARKET" | "LIMIT" | null;
   size: string;
   filledSize: string;
+  /** Live quantity it would work now: a whole-position TP / SL follows the current position size (REG-02). */
+  effectiveSize?: string;
   limitPrice: string | null;
   avgFillPrice?: string | null;
   triggerPrice: string | null;
@@ -213,8 +215,7 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     breached: status === "BREACHED" || status === "DISABLED",
     stage: meta.stage,
     status,
-    // The terminal overrides this with the selected market's oracle price.
-    oraclePrice: equity,
+    balance: overview ? n(overview.balance) : n(risk?.balance, start),
     equity,
     availableMargin: overview ? n(overview.availableMargin) : start,
     netRealizedPnl: n(risk?.performance.netRealizedPnl),
@@ -228,6 +229,7 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     // Official basis: eligible closed net (can be negative); floating P&L is not profit-target progress
     profitMade: n(risk?.profitTarget.eligibleClosedNet ?? risk?.profitTarget.profit),
     profitGoal: n(risk?.profitTarget.targetProfit) || 1,
+    profitTargetEnabled: risk?.profitTarget.enabled !== false,
     unrealizedPnl: n(overview?.unrealizedPnl),
     grossExposure: n(overview?.grossExposure),
     positions: overview?.positions ?? [],
@@ -373,6 +375,26 @@ export function useOrderHistory(accountId: string | null, signal: string) {
     if (accountId) void refetch();
   }, [signal, accountId, refetch]);
   return q.data ?? [];
+}
+
+/**
+ * Chart B / S markers: every execution of the selected account on the selected market (history from GET /fills?symbol=),
+ * merged with the live socket fills so a new execution shows at once. Closed positions keep their markers.
+ */
+export function useChartFills(accountId: string | null, symbol: string, liveFills: ApiFill[]) {
+  const q = useQuery({
+    queryKey: ["trading", "chart-fills", accountId, symbol],
+    queryFn: async () => (await api<unknown[]>(`/trading/accounts/${accountId}/fills?symbol=${encodeURIComponent(symbol)}&limit=2000`)).map((f) => withSymbol<ApiFill>(f)),
+    enabled: !!accountId && !!symbol,
+    staleTime: 60_000,
+    retry: false,
+  });
+  return useMemo(() => {
+    if (!accountId) return [];
+    const map = new Map<string, ApiFill>();
+    [...(q.data ?? []), ...liveFills.filter((f) => f.symbol === symbol)].forEach((f) => map.set(f.id, f));
+    return [...map.values()];
+  }, [accountId, symbol, q.data, liveFills]);
 }
 
 export function useFundingHistory(accountId: string | null) {
@@ -540,7 +562,7 @@ export const cancelAllOrders = (accountId: string) => api<{ canceled: number }>(
 
 export const cancelOrder = (accountId: string, orderId: string) => api<unknown>(`/trading/accounts/${accountId}/orders/${orderId}`, { method: "DELETE" });
 
-export const modifyOrder = (accountId: string, orderId: string, body: { size?: string; limitPrice?: string; triggerPrice?: string }) =>
+export const modifyOrder = (accountId: string, orderId: string, body: { size?: string; limitPrice?: string; triggerPrice?: string; exitExecution?: "MARKET" | "LIMIT" }) =>
   api<unknown>(`/trading/accounts/${accountId}/orders/${orderId}`, { method: "PATCH", body });
 
 export const closePosition = (accountId: string, symbol: string, size?: string) =>

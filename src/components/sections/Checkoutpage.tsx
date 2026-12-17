@@ -385,8 +385,10 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
     };
   }, [quoteKey]);
   const q = quote?.key === quoteKey ? quote : null;
-  const multiplier = q?.multiplier ?? plan.multiplier;
-  const balance = q?.fundingAmount ?? 0;
+  // While the quote for a new amount loads (slider drag), the last quote's multiplier for the same product/options is used
+  const sameChoice = quote && JSON.stringify({ ...JSON.parse(quote.key), amount }) === quoteKey;
+  const multiplier = q?.multiplier ?? (sameChoice ? quote.multiplier : plan.multiplier);
+  const balance = q?.fundingAmount ?? amount * multiplier;
   // Server numbers only: "…" while the quote for the current selection is on its way
   const sized = (v: number | undefined, f: (n: number) => string) => (q && v !== undefined ? f(v) : quoteError ? "—" : "…");
   // Fee range of the selected product (the quote's exact limit wins; Capital Your Way depends on the choices)

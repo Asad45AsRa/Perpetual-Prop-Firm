@@ -13,7 +13,7 @@ import { OrderForm } from "./OrderForm";
 import { PositionsPanel } from "./PositionsPanel";
 import { PriceChart } from "./PriceChart";
 import { TerminalRail } from "./TerminalRail";
-import { isLive, useAccountStream, useOrderHistory, useRisk, useTradingAccounts, useFundingHistory, toLiveAccountView, type LiveAccount } from "./tradingApi";
+import { isLive, useAccountStream, useOrderHistory, useRisk, useTradingAccounts, useFundingHistory, useChartFills, toLiveAccountView, type LiveAccount } from "./tradingApi";
 
 /**
  * Figma "Terminal Design" (1440 frame): icon rail + account bar, then
@@ -47,10 +47,11 @@ export function TerminalPage() {
     .sort()
     .map((s) => withLive(baseMarket(s, ticks[s]?.marketType), ticks[s]));
   const market = markets.find((m) => m.symbol === symbol) ?? markets[0];
-  const picked = accounts.find((a) => a.id === (selectedId ?? accountId)) ?? accounts[0];
-  // The account bar's "Oracle price" is the selected market's oracle price.
-  const account = isLive(picked) && market ? { ...picked, oraclePrice: market.oraclePrice } : picked;
+  const account = accounts.find((a) => a.id === (selectedId ?? accountId)) ?? accounts[0];
   const live: LiveAccount | null = isLive(account) ? account : null;
+  // Chart B / S markers: executions of the selected account on the selected market only
+  const chartFills = useChartFills(selectedId, market?.symbol ?? "", stream.fills);
+  const chartTrades = useMemo(() => chartFills.map((f) => ({ id: f.id, time: Math.floor(Date.parse(f.createdAt) / 1000), price: Number(f.price), side: f.side })), [chartFills]);
 
   // Nothing from the backend yet: say so instead of drawing made-up markets.
   if (!market) {
@@ -105,7 +106,7 @@ export function TerminalPage() {
         <div className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? "xl:grid-cols-[minmax(0,1fr)_275px_296px]" : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
           <div className="flex min-w-0 flex-col gap-[10px] xl:col-start-1 xl:row-start-1">
             <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} feedStatus={ticks[market.symbol]?.feedStatus} />
-            <PriceChart market={market} onPickPrice={(price) => setPickedPrice({ price, n: Date.now(), symbol: market.symbol })} />
+            <PriceChart market={market} trades={chartTrades} onPickPrice={(price) => setPickedPrice({ price, n: Date.now(), symbol: market.symbol })} />
           </div>
 
           <div className={cn("min-w-0 xl:row-span-2 xl:row-start-1", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>

@@ -109,14 +109,18 @@ export function ProtectionEditor({
     const prev = legOf(old);
     if (!leg.trigger)
       return old ? (await cancelOrder(accountId, old.id), "removed") : null;
-    if (old && prev.exec === leg.exec) {
+    // REG-01: an existing leg is always changed by one atomic replacement (PATCH), including a MARKET <-> LIMIT switch.
+    // The server keeps the old protection if the new one is invalid, and keeps its size scope and OCO link.
+    if (old) {
       if (
+        prev.exec === leg.exec &&
         prev.trigger === leg.trigger &&
         (leg.exec === "MARKET" || prev.limit === leg.limit)
       )
         return null;
       await modifyOrder(accountId, old.id, {
         triggerPrice: leg.trigger,
+        exitExecution: leg.exec,
         ...(leg.exec === "LIMIT" ? { limitPrice: leg.limit } : {}),
       });
       return "updated";
@@ -132,8 +136,7 @@ export function ProtectionEditor({
       ...(leg.exec === "LIMIT" ? { limitPrice: leg.limit } : {}),
       leverage: position.leverage,
     });
-    if (old) await cancelOrder(accountId, old.id);
-    return old ? "replaced" : "added";
+    return "added";
   };
 
   const save = async () => {

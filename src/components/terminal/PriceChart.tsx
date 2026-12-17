@@ -11,16 +11,18 @@ import { useCandles, useLiveCandle } from "./marketData";
 import { Checkbox, MarketIcon } from "./ui";
 import { DepthChart } from "./DepthChart";
 import { useTradingPrefs } from "./TradingPrefs";
+import { TradeMarkersPrimitive, type TradeMark } from "./tradeMarkers";
 
 const toData = (pts: Point[]) => pts.map((q) => ({ time: q.time as UTCTimestamp, value: q.value, ...(q.color ? { color: q.color } : {}) }));
 const NO_INDICATORS = new Set<string>();
+const NO_TRADES: TradeMark[] = [];
 type ChartLib = typeof import("lightweight-charts");
 
 const VIEWS = ["Price Chart", "Depth"] as const;
 type View = (typeof VIEWS)[number];
 
 /** Figma chart panel: interval / indicators / view tabs, OHLC legend, candles + volume, chart footer. */
-export function PriceChart({ market, onPickPrice }: { market: Market; onPickPrice?: (price: number) => void }) {
+export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market: Market; onPickPrice?: (price: number) => void; trades?: TradeMark[] }) {
   // Preference "Click chart to set limit price": read through a ref, the chart subscription is set up once
   const [prefs] = useTradingPrefs();
   const pickRef = useRef<((price: number) => void) | undefined>(undefined);
@@ -55,6 +57,11 @@ export function PriceChart({ market, onPickPrice }: { market: Market; onPickPric
   const panel = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  // B / S execution markers of the selected account on this market (re-applied when fills, candles or the forming bar change)
+  const markersRef = useRef<TradeMarkersPrimitive | null>(null);
+  const tradesRef = useRef(trades);
+  tradesRef.current = trades;
+  const applyMarks = () => markersRef.current?.setMarks(tradesRef.current, barsRef.current.map((b) => b.time));
   // The chart library is imported lazily; kept here so indicators can create series later.
   const libRef = useRef<ChartLib | null>(null);
 
@@ -119,10 +126,16 @@ export function PriceChart({ market, onPickPrice }: { market: Market; onPickPric
         setHover(d ?? null);
       });
       chart.timeScale().fitContent();
+      // A few empty bars on the right so the newest candle (and a B / S marker on it) is not under the price label
+      chart.timeScale().scrollToPosition(4, false);
       chartRef.current = chart;
       seriesRef.current = series;
       volumeRef.current = volume;
       barsRef.current = candles.slice();
+      const markers = new TradeMarkersPrimitive();
+      series.attachPrimitive(markers);
+      markersRef.current = markers;
+      applyMarks();
       indRef.current = new Map();
       syncIndicators();
       dispose = () => {
@@ -130,6 +143,7 @@ export function PriceChart({ market, onPickPrice }: { market: Market; onPickPric
         chartRef.current = null;
         seriesRef.current = null;
         volumeRef.current = null;
+        markersRef.current = null;
         indRef.current = new Map();
       };
     });
@@ -143,6 +157,8 @@ export function PriceChart({ market, onPickPrice }: { market: Market; onPickPric
   useEffect(() => {
     volumeRef.current?.applyOptions({ visible: showVolume });
   }, [showVolume, view, candles]);
+
+  useEffect(() => applyMarks(), [trades]);
 
   // Adds / removes indicator series to match `active`, and redraws them from the current bars.
   // Overlays sit on the price pane; each "below chart" indicator gets its own pane (and axis) underneath.
@@ -214,7 +230,10 @@ export function PriceChart({ market, onPickPrice }: { market: Market; onPickPric
     setLiveLast({ key: streamKey, c });
     const bars = barsRef.current;
     if (bars.length && bars[bars.length - 1].time === c.time) bars[bars.length - 1] = c;
-    else bars.push(c);
+    else {
+      bars.push(c);
+      applyMarks(); // a fill on the new bar moves onto it
+    }
     for (const def of INDICATORS) {
       const list = indRef.current.get(def.id);
       if (!list) continue;

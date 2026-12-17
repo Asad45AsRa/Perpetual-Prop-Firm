@@ -29,13 +29,13 @@ export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook, feedSt
       <button type="button" onClick={onPickMarket} aria-haspopup="dialog" className="flex h-[50px] w-[163px] shrink-0 items-center gap-[7px] bg-[rgba(183,156,96,0.1)] px-[11px] text-left hover:bg-[rgba(183,156,96,0.16)]">
         <MarketIcon symbol={market.symbol} icon={market.icon} fallbacks={market.logoFallbacks} size={29} />
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-[10px] text-[14px] leading-none text-white">
-            {market.symbol}
-            <span className="bg-white/[0.06] px-[3px] py-[1.5px] text-[10px] leading-none">{market.maxLeverage}×</span>
+          <span className="flex min-w-0 items-center gap-[6px] text-[14px] leading-none text-white">
+            <span className="truncate" title={market.symbol}>{market.symbol}</span>
+            <span className="shrink-0 bg-white/[0.06] px-[3px] py-[1.5px] text-[10px] leading-none">{market.maxLeverage}×</span>
           </span>
-          <span className="mt-[6px] block text-[12px] leading-none text-white/50">{market.name}</span>
+          <span className="mt-[6px] block truncate text-[12px] leading-none text-white/50">{market.name}</span>
         </span>
-        <ChevronDown aria-hidden className="h-[14px] w-[14px] text-white" />
+        <ChevronDown aria-hidden className="h-[14px] w-[14px] shrink-0 text-white" />
       </button>
 
       <div className="flex min-w-0 flex-1 items-center gap-[14px] overflow-x-auto [scrollbar-width:none]">

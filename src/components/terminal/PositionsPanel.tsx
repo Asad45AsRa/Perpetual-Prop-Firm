@@ -146,7 +146,7 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAl
         rows: keep(data.orders).map((o) => [
           <MarketCell key="m" symbol={o.symbol} />,
           <SideCell key="s" side={sideOf(o.side)} />,
-          fmtNum(Number(o.size) - Number(o.filledSize), 5),
+          fmtNum(Number(o.effectiveSize ?? Number(o.size) - Number(o.filledSize)), 5),
           <Time key="t">{utc(o.createdAt)}</Time>,
           ORDER_TYPE[o.type],
           o.limitPrice ? fmtNum(Number(o.limitPrice)) : "—",
@@ -342,7 +342,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
     const ok = await ask(
       {
         title: "Cancel this order?",
-        body: o ? `${o.side === "BUY" ? "Buy" : "Sell"} ${fmtNum(Number(o.size) - Number(o.filledSize), 5)} ${o.symbol} · ${ORDER_TYPE[o.type]}${o.limitPrice ? ` @ ${fmtNum(Number(o.limitPrice))}` : ""}${o.triggerPrice ? `, trigger ${fmtNum(Number(o.triggerPrice))}` : ""}${o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS" ? ". This removes protection from the position." : ""}` : "The order will be removed.",
+        body: o ? `${o.side === "BUY" ? "Buy" : "Sell"} ${fmtNum(Number(o.effectiveSize ?? Number(o.size) - Number(o.filledSize)), 5)} ${o.symbol} · ${ORDER_TYPE[o.type]}${o.limitPrice ? ` @ ${fmtNum(Number(o.limitPrice))}` : ""}${o.triggerPrice ? `, trigger ${fmtNum(Number(o.triggerPrice))}` : ""}${o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS" ? ". This removes protection from the position." : ""}` : "The order will be removed.",
         confirm: "Cancel order",
         danger: true,
       },

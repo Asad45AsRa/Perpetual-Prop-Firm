@@ -695,7 +695,8 @@ export function OrderForm({
                 fill="bg-trade-short"
                 track="bg-trade-short/20"
               />
-              {/* Official basis: closed net vs the target (a negative closed net reads red, the bar stays at 0) */}
+              {/* Official basis: closed net vs the target (a negative closed net reads red, the bar stays at 0). Hidden when the stage has no target. */}
+              {account.profitTargetEnabled !== false && (
               <Meter
                 title="Profit Target"
                 used={`${account.profitMade < 0 ? "-" : ""}${fmtUsd(Math.abs(account.profitMade), 0)}`}
@@ -705,6 +706,7 @@ export function OrderForm({
                 fill="bg-trade-long"
                 track="bg-[#3B2620]"
               />
+              )}
 
               {live && (
                 // Margin in use: open positions + margin held for resting orders, as a share of equity.

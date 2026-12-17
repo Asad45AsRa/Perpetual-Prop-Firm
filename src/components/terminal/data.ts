@@ -17,7 +17,7 @@ export type TerminalAccount = {
   details: string;
   active: boolean;
   breached: boolean;
-  oraclePrice: number;
+  balance: number;
   equity: number;
   availableMargin: number;
   netRealizedPnl: number;
@@ -32,13 +32,15 @@ export type TerminalAccount = {
   maxDdLimit: number;
   profitMade: number;
   profitGoal: number;
+  /** False when the stage has no profit target (Instant / funded): the target indicators are hidden. */
+  profitTargetEnabled?: boolean;
 };
 
 // Figma shows #PE-1 breached at Max DD; #PE-2 is a healthy account so the order form can be tried.
 const STATE: Record<string, Omit<TerminalAccount, "id" | "name" | "details" | "active">> = {
   "PE-1": {
     breached: true,
-    oraclePrice: 4746.44,
+    balance: 4746.44,
     equity: 4746.44,
     availableMargin: 4746.44,
     netRealizedPnl: -253.56,
@@ -54,7 +56,7 @@ const STATE: Record<string, Omit<TerminalAccount, "id" | "name" | "details" | "a
   },
   "PE-2": {
     breached: false,
-    oraclePrice: 50312.4,
+    balance: 50312.4,
     equity: 50312.4,
     availableMargin: 48120.0,
     netRealizedPnl: 312.4,

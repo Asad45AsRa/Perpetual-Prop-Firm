@@ -115,7 +115,7 @@ export function AccountBar({ account, accounts = terminalAccounts, onSelect, onM
 
       {/* Stats and rings: own scrolling row on phones, inline from md. */}
       <div className="relative order-last flex w-full min-w-0 items-center gap-[12px] overflow-x-auto [scrollbar-width:none] md:order-none md:w-auto md:flex-1 md:px-[10px]">
-        <Stat label="Oracle price" value={fmtUsd(account.oraclePrice)} />
+        <Stat label="Balance" value={mask(fmtUsd(account.balance))} />
         <Divider className="h-[43px]" />
         <Stat label="Equity" value={mask(fmtUsd(account.equity))} />
         <Divider className="h-[43px]" />
@@ -126,8 +126,12 @@ export function AccountBar({ account, accounts = terminalAccounts, onSelect, onM
         <Ring value={account.dailyLoss} color={TRADE_COLORS.blue} label="Daily Loss" />
         <Divider className="h-[43px]" />
         <Ring value={account.maxDd} color={TRADE_COLORS.short} label="Max DD" />
-        <Divider className="h-[43px]" />
-        <Ring value={account.profitTarget} color={TRADE_COLORS.long} label="Profit Target" />
+        {account.profitTargetEnabled !== false && (
+          <>
+            <Divider className="h-[43px]" />
+            <Ring value={account.profitTarget} color={TRADE_COLORS.long} label="Profit Target" />
+          </>
+        )}
       </div>
 
       <div className="relative ml-auto flex shrink-0 items-center gap-[9px]">
