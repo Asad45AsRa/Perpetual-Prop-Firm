@@ -12,7 +12,7 @@ import type { ContentKey, ContentRecord } from "@/lib/siteContent";
 // GET /admin/content/:key -> ContentRecord      PUT /admin/content/:key { data, note }
 // POST /admin/content/:key/publish | discard | restore { version }
 // The public site reads only the published copy: GET /public/content/:key -> { data }.
-export function useContentEditor<T>(key: ContentKey, defaults: T) {
+export function useContentEditor<T>(key: ContentKey, defaults: T, isValid: (value: unknown) => boolean = () => true) {
   const toast = useToast();
   const user = useAdminSession((s) => s.user);
   const write = useAdminMutation();
@@ -24,8 +24,9 @@ export function useContentEditor<T>(key: ContentKey, defaults: T) {
 
   // Follow the server copy unless the person has unsaved edits
   useEffect(() => {
-    if (record && !dirty) setContent(structuredClone(record.draft ?? record.published ?? defaults));
-    // `defaults` is a module constant on every call site
+    // A stored copy with the wrong shape is skipped, so the editor never renders it
+    if (record && !dirty) setContent(structuredClone([record.draft, record.published].find((v) => v != null && isValid(v)) ?? defaults));
+    // `defaults` and `isValid` are module constants on every call site
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [record, dirty]);
 

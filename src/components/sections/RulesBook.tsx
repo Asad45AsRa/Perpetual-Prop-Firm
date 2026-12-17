@@ -1351,6 +1351,26 @@ export const DEFAULT_RULES: RulesContent = {
   groups: DEFAULT_GROUPS,
 };
 
+// The server may hold content in another shape (the database seed stores { items: [] }),
+// so it is checked before it is rendered or edited.
+export function isRulesContent(value: unknown): value is RulesContent {
+  const c = value as Partial<RulesContent> | null | undefined;
+  return (
+    !!c &&
+    Array.isArray(c.overviewHead) &&
+    Array.isArray(c.overviewRows) &&
+    c.overviewRows.every((row) => Array.isArray(row)) &&
+    Array.isArray(c.groups) &&
+    c.groups.every(
+      (g) =>
+        Array.isArray(g?.items) &&
+        g.items.every(
+          (it) => Array.isArray(it?.sections) && it.sections.length > 0 && it.sections.every((s) => Array.isArray(s?.nodes))
+        )
+    )
+  );
+}
+
 function RulesBookView({ groups, overviewHead, overviewRows }: RulesContent) {
   const allItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const flatSections = useMemo(() => allItems.flatMap((item) => item.sections.map((s) => ({ item, s }))), [allItems]);
@@ -1620,7 +1640,10 @@ function RulesBookView({ groups, overviewHead, overviewRows }: RulesContent) {
               </p>
               <button
                 type="button"
-                onClick={() => goTo(allItems.find((i) => i.id === "account-configurations")!)}
+                onClick={() => {
+                  const target = allItems.find((i) => i.id === "account-configurations");
+                  if (target) goTo(target);
+                }}
                 className="text-[12px] text-muted underline underline-offset-2 outline-none hover:text-white focus:outline-none"
               >
                 Your Path to Funding
@@ -1671,7 +1694,7 @@ function RulesBookView({ groups, overviewHead, overviewRows }: RulesContent) {
 // Public entry point: shows the rules published from the admin console, or the built-in rules
 export function RulesBook() {
   const content = useSiteContent<RulesContent>("rules", DEFAULT_RULES);
-  return <RulesBookView {...content} />;
+  return <RulesBookView {...(isRulesContent(content) ? content : DEFAULT_RULES)} />;
 }
 
 export default RulesBook;

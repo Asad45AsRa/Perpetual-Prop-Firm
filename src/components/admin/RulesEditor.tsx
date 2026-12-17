@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DEFAULT_RULES } from "@/components/sections/RulesBook";
+import { DEFAULT_RULES, isRulesContent } from "@/components/sections/RulesBook";
 import type { RulesContent, RulesNode } from "@/lib/siteContent";
 import { ContentToolbar, useContentEditor } from "./ContentEditor";
 import { Btn, Card, SelectInput, StateMessage, Tabs, Textarea, TextInput } from "./ui";
@@ -27,7 +27,7 @@ const move = <T,>(list: T[], i: number, dir: -1 | 1) => {
 };
 
 export function RulesEditor() {
-  const editor = useContentEditor<RulesContent>("rules", DEFAULT_RULES);
+  const editor = useContentEditor<RulesContent>("rules", DEFAULT_RULES, isRulesContent);
   const { content, editable } = editor;
   const [tab, setTab] = useState("Topics");
   const [selected, setSelected] = useState("overview");
