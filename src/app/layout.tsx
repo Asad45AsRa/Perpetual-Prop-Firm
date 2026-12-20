@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { QueryProvider } from "@/providers/query-provider";
 import { siteConfig } from "@/config/site";
+import { VersionWatcher } from "@/components/layout/VersionWatcher";
 
 const montreal = localFont({
   src: [
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={montreal.variable} suppressHydrationWarning>
       <body suppressHydrationWarning>
         <QueryProvider>{children}</QueryProvider>
+        <VersionWatcher />
       </body>
     </html>
   );

@@ -14,6 +14,7 @@ import { PositionsPanel } from "./PositionsPanel";
 import { PriceChart } from "./PriceChart";
 import { TerminalRail } from "./TerminalRail";
 import { isLive, useAccountStream, useOrderHistory, useRisk, useTradingAccounts, useFundingHistory, useChartFills, toLiveAccountView, type LiveAccount } from "./tradingApi";
+import { useTabState } from "./TradingPrefs";
 
 /**
  * Figma "Terminal Design" (1440 frame): icon rail + account bar, then
@@ -21,12 +22,12 @@ import { isLive, useAccountStream, useOrderHistory, useRisk, useTradingAccounts,
  * Below xl the columns stack (chart, order form, book, tables); below lg the rail becomes the trader drawer.
  */
 export function TerminalPage() {
-  const [accountId, setAccountId] = useState(DEFAULT_ACCOUNT_ID);
+  const [accountId, setAccountId] = useTabState<string>("account", DEFAULT_ACCOUNT_ID);
   const [bookOpen, setBookOpen] = useState(true);
   // Price clicked in the order book (n makes a repeat click on the same price count again)
   const [pickedPrice, setPickedPrice] = useState<{ price: number; n: number; symbol: string; size?: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [symbol, setSymbol] = useState(MARKETS[0].symbol);
+  const [symbol, setSymbol] = useTabState<string>("market", MARKETS[0].symbol);
   const [marketOpen, setMarketOpen] = useState(false);
   // Real accounts from the backend. Until they load (or when nobody is signed in) the demo accounts stay, exactly as before.
   const { metas, status } = useTradingAccounts();
@@ -50,8 +51,8 @@ export function TerminalPage() {
   const account = accounts.find((a) => a.id === (selectedId ?? accountId)) ?? accounts[0];
   const live: LiveAccount | null = isLive(account) ? account : null;
   // Chart B / S markers: executions of the selected account on the selected market only
-  const chartFills = useChartFills(selectedId, market?.symbol ?? "", stream.fills);
-  const chartTrades = useMemo(() => chartFills.map((f) => ({ id: f.id, time: Math.floor(Date.parse(f.createdAt) / 1000), price: Number(f.price), side: f.side })), [chartFills]);
+  const chartFills = useChartFills(selectedId, market?.symbol ?? "", stream.fills, stream.socketUp);
+  const chartTrades = useMemo(() => chartFills.map((f) => ({ id: f.id, time: Math.floor(Date.parse(f.createdAt) / 1000), price: Number(f.price), side: f.side, size: Number(f.size), fee: f.fee != null ? Number(f.fee) : null })), [chartFills]);
 
   // Nothing from the backend yet: say so instead of drawing made-up markets.
   if (!market) {

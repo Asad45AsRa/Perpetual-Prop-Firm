@@ -10,8 +10,8 @@ import { IndicatorsDialog, type IndicatorScope } from "./IndicatorsDialog";
 import { useCandles, useLiveCandle } from "./marketData";
 import { Checkbox, MarketIcon } from "./ui";
 import { DepthChart } from "./DepthChart";
-import { useTradingPrefs } from "./TradingPrefs";
-import { TradeMarkersPrimitive, type TradeMark } from "./tradeMarkers";
+import { useTabState, useTradingPrefs } from "./TradingPrefs";
+import { TradeMarkersPrimitive, type MarkCluster, type TradeMark } from "./tradeMarkers";
 
 const toData = (pts: Point[]) => pts.map((q) => ({ time: q.time as UTCTimestamp, value: q.value, ...(q.color ? { color: q.color } : {}) }));
 const NO_INDICATORS = new Set<string>();
@@ -27,7 +27,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
   const [prefs] = useTradingPrefs();
   const pickRef = useRef<((price: number) => void) | undefined>(undefined);
   pickRef.current = prefs.chartClick ? onPickPrice : undefined;
-  const [interval, setChartInterval] = useState<ChartInterval>("1h");
+  const [interval, setChartInterval] = useTabState<ChartInterval>("interval", "1h", CHART_INTERVALS);
   const [view, setView] = useState<View>("Price Chart");
   const [showVolume, setShowVolume] = useState(true);
   const [showPositions, setShowPositions] = useState(true);
@@ -59,6 +59,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   // B / S execution markers of the selected account on this market (re-applied when fills, candles or the forming bar change)
   const markersRef = useRef<TradeMarkersPrimitive | null>(null);
+  const [markTip, setMarkTip] = useState<MarkCluster | null>(null);
   const tradesRef = useRef(trades);
   tradesRef.current = trades;
   const applyMarks = () => markersRef.current?.setMarks(tradesRef.current, barsRef.current.map((b) => b.time));
@@ -124,10 +125,13 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
       chart.subscribeCrosshairMove((p) => {
         const d = p.time ? candles.find((c) => c.time === p.time) : undefined;
         setHover(d ?? null);
+        // B / S marker under the pointer (hover, or tap on touch screens): show its fill details
+        const c = p.point ? (markersRef.current?.clusterAt(p.point.x, p.point.y) ?? null) : null;
+        setMarkTip((prev) => (prev?.fills[0]?.id === c?.fills[0]?.id && prev?.x === c?.x && prev?.y === c?.y ? prev : c));
       });
       chart.timeScale().fitContent();
       // A few empty bars on the right so the newest candle (and a B / S marker on it) is not under the price label
-      chart.timeScale().scrollToPosition(4, false);
+      chart.timeScale().scrollToPosition(Math.max(4, Math.ceil(30 / chart.timeScale().options().barSpacing)), false);
       chartRef.current = chart;
       seriesRef.current = series;
       volumeRef.current = volume;
@@ -378,6 +382,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
         {view === "Price Chart" ? (
           <>
             <div ref={box} className="absolute inset-0" />
+            {markTip && <MarkTooltip tip={markTip} />}
             {!hasData && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-[10px] px-[24px] text-center text-[12px] text-white/50">
                 {history.isPending ? (
@@ -424,3 +429,33 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
   );
 }
 //ada
+
+const utc = (sec: number) => `${new Date(sec * 1000).toISOString().slice(0, 19).replace("T", " ")} UTC`;
+
+/** Fill details of the B / S marker under the pointer: side, fill price, quantity, UTC time and fee (5 rows, then a count). */
+function MarkTooltip({ tip }: { tip: MarkCluster }) {
+  const rows = tip.fills.slice().sort((a, b) => a.time - b.time);
+  return (
+    <div
+      role="tooltip"
+      className="pointer-events-none absolute z-10 min-w-[210px] border border-white/10 bg-[#16140f]/95 px-[10px] py-[8px] text-[11px] leading-[16px] text-white/70 shadow-lg"
+      // Beside the marker; flips to the left half of the chart near the right edge
+      style={{ top: Math.max(4, tip.y - 12), ...(tip.x > 260 ? { right: `calc(100% - ${tip.x - 12}px)` } : { left: tip.x + 12 }) }}
+    >
+      {rows.length > 1 && <p className="mb-[4px] text-white/50">{rows.length} fills on this candle</p>}
+      {rows.slice(0, 5).map((f) => (
+        <div key={f.id} className="border-t border-white/5 py-[3px] first:border-t-0">
+          <p>
+            <span className={f.side === "BUY" ? "text-trade-long" : "text-trade-short"}>{f.side === "BUY" ? "Buy" : "Sell"}</span> <span className="text-white">{f.size}</span> @{" "}
+            <span className="text-white">${fmtPrice(f.price)}</span>
+          </p>
+          <p className="text-white/50">
+            {utc(f.time)}
+            {f.fee != null && <> · fee ${fmtNum(f.fee, f.fee < 1 ? 4 : 2)}</>}
+          </p>
+        </div>
+      ))}
+      {rows.length > 5 && <p className="text-white/50">+{rows.length - 5} more in Trade history</p>}
+    </div>
+  );
+}

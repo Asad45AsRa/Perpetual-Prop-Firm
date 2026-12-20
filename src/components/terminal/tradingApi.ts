@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { env } from "@/lib/env";
@@ -346,7 +346,7 @@ export function useAccountStream(accountId: string | null) {
     return () => clearInterval(t);
   }, [accountId, socketUp, pull]);
 
-  return { overview, orders, fills, refresh: pull };
+  return { overview, orders, fills, socketUp, refresh: pull };
 }
 
 /* ---------------- Risk, history, funding, market rules ---------------- */
@@ -380,8 +380,10 @@ export function useOrderHistory(accountId: string | null, signal: string) {
 /**
  * Chart B / S markers: every execution of the selected account on the selected market (history from GET /fills?symbol=),
  * merged with the live socket fills so a new execution shows at once. Closed positions keep their markers.
+ * Deduplicated by fill id; the history is re-read after a socket reconnect so fills missed while offline are backfilled.
+ * shortcut: the newest 2000 fills per market are loaded; add range paging if an account ever trades more on one market.
  */
-export function useChartFills(accountId: string | null, symbol: string, liveFills: ApiFill[]) {
+export function useChartFills(accountId: string | null, symbol: string, liveFills: ApiFill[], socketUp = false) {
   const q = useQuery({
     queryKey: ["trading", "chart-fills", accountId, symbol],
     queryFn: async () => (await api<unknown[]>(`/trading/accounts/${accountId}/fills?symbol=${encodeURIComponent(symbol)}&limit=2000`)).map((f) => withSymbol<ApiFill>(f)),
@@ -389,6 +391,12 @@ export function useChartFills(accountId: string | null, symbol: string, liveFill
     staleTime: 60_000,
     retry: false,
   });
+  const { refetch } = q;
+  const wasUp = useRef(socketUp);
+  useEffect(() => {
+    if (socketUp && !wasUp.current && accountId && symbol) void refetch();
+    wasUp.current = socketUp;
+  }, [socketUp, accountId, symbol, refetch]);
   return useMemo(() => {
     if (!accountId) return [];
     const map = new Map<string, ApiFill>();

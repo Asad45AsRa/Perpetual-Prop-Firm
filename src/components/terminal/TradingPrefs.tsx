@@ -1,9 +1,31 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Dialog } from "./ui";
+
+/**
+ * useState that this tab remembers across a reload (sessionStorage): selected account, market and chart interval survive
+ * "Update Now" and F5. Restored after mount so the server render and the first client render match.
+ */
+export function useTabState<T extends string>(key: string, initial: T, allowed?: readonly T[]): [T, (v: T) => void] {
+  const [value, setValue] = useState<T>(initial);
+  useEffect(() => {
+    const saved = sessionStorage.getItem(`perpeye.tab.${key}`);
+    if (saved && (!allowed || allowed.includes(saved as T))) setValue(saved as T);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- restore once per key
+  }, [key]);
+  // Saved on change only (never from an effect), so the restore can not be overwritten by the initial value
+  const set = useCallback(
+    (v: T) => {
+      setValue(v);
+      sessionStorage.setItem(`perpeye.tab.${key}`, v);
+    },
+    [key],
+  );
+  return [value, set];
+}
 
 /* ---------------- Store (this browser only) ---------------- */
 
