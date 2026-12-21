@@ -22,6 +22,13 @@ export const startEmail = (email: string, referralCode?: string) =>
 export const startAffiliateEmail = (email: string, platform: string, handle: string) =>
   api<{ ok: true }>("/auth/email/start", { method: "POST", body: { email, portal: "AFFILIATE", platform, handle } });
 
+// Google button: the backend verifies the Firebase token and emails the 6-digit code.
+export const startGoogle = (credential: string, portal: "TRADER" | "AFFILIATE", referralCode?: string) =>
+  api<{ ok: true; email: string }>("/auth/google", {
+    method: "POST",
+    body: { credential, portal, ...(referralCode ? { referralCode } : {}) },
+  });
+
 export const resendEmail = (email: string) => api<{ ok: true }>("/auth/email/resend", { method: "POST", body: { email } });
 
 export const verifyEmail = (email: string, code: string) =>

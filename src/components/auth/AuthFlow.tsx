@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
-import { resendEmail, saveProfile, startEmail, usernameAvailable, verifyEmail } from "./authApi";
+import { getGoogleAccount } from "@/lib/firebase";
+import { resendEmail, saveProfile, startGoogle, startEmail, usernameAvailable, verifyEmail } from "./authApi";
 import { AUTH_REDIRECT_ROUTE } from "./constants";
 import type { AvatarValues, CodeValues, UsernameValues, WelcomeValues } from "./schemas";
 import { Stepper } from "./Stepper";
@@ -87,7 +88,13 @@ export function AuthFlow() {
     [run, next],
   );
 
-  const onGoogle = () => setError("Google sign-in is not set up yet. Use your email.");
+  const onGoogle = () =>
+    void run(async () => {
+      const google = await getGoogleAccount();
+      const { email } = await startGoogle(google.idToken, "TRADER");
+      emailRef.current = email;
+      next({ email, username: google.username });
+    });
 
   const onResend = useCallback(() => void run(() => resendEmail(emailRef.current).then(() => undefined)), [run]);
 

@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
-import { resendEmail, saveProfile, startAffiliateEmail, usernameAvailable, verifyEmail } from "@/components/auth/authApi";
+import { getGoogleAccount } from "@/lib/firebase";
+import { resendEmail, saveProfile, startGoogle, startAffiliateEmail, usernameAvailable, verifyEmail } from "@/components/auth/authApi";
 import { AFFILIATE_DASHBOARD_ROUTE } from "./constants";
 import type { AvatarValues, CodeValues, UsernameValues, WelcomeValues } from "./schemas";
 import { Stepper } from "./Stepper";
@@ -88,7 +89,13 @@ export function AffiliateJoinFlow() {
     [run, next],
   );
 
-  const onGoogle = () => setError("Google sign-in is not set up yet. Use your email.");
+  const onGoogle = () =>
+    void run(async () => {
+      const google = await getGoogleAccount();
+      const { email } = await startGoogle(google.idToken, "AFFILIATE");
+      emailRef.current = email;
+      next({ email, username: google.username });
+    });
   const onResend = useCallback(() => void run(() => resendEmail(emailRef.current).then(() => undefined)), [run]);
 
   // An existing affiliate with a finished profile goes straight to the dashboard

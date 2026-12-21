@@ -361,6 +361,7 @@ function AccountIssuance() {
               rows={history.data.items.map((r) => [
                 String(r.id), String(r.traderName), String(r.plan), String(r.stage), String(r.reason ?? "-"),
                 <Pill key="s" tone={statusTone(String(r.status))}>{String(r.status)}</Pill>,
+                //Asad
                 formatDate(String(r.issuedAt)),
               ])}
             />
