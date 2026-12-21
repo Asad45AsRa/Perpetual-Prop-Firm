@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Keyboard, Maximize, Menu, Minimize, Minus, Plus, RotateCw, Sigma } from "lucide-react";
+import { ArrowUpDown, Brush, ChevronDown, Crosshair, Keyboard, Maximize, Menu, Minimize, Minus, MoveUpRight, Plus, RotateCw, Rows4, Ruler, Sigma, Slash, Smile, Trash2, Type, Undo2, Waypoints } from "lucide-react";
 import type { IChartApi, ISeriesApi, SeriesType, UTCTimestamp } from "lightweight-charts";
 import { cn } from "@/lib/utils";
 import { CHART_INTERVALS, TRADE_COLORS, fmtNum, fmtPrice, type Candle, type ChartInterval, type Market } from "./data";
@@ -12,6 +12,7 @@ import { Checkbox, MarketIcon } from "./ui";
 import { DepthChart } from "./DepthChart";
 import { useTabState, useTradingPrefs } from "./TradingPrefs";
 import { TradeMarkersPrimitive, type MarkCluster, type TradeMark } from "./tradeMarkers";
+import { CLICKS, DrawingsPrimitive, loadDrawings, saveDrawings, type DrawPoint, type DrawTool, type Drawing } from "./chartDrawings";
 
 const toData = (pts: Point[]) => pts.map((q) => ({ time: q.time as UTCTimestamp, value: q.value, ...(q.color ? { color: q.color } : {}) }));
 const NO_INDICATORS = new Set<string>();
@@ -63,6 +64,95 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
   const tradesRef = useRef(trades);
   tradesRef.current = trades;
   const applyMarks = () => markersRef.current?.setMarks(tradesRef.current, barsRef.current.map((b) => b.time));
+  // Drawing tools: saved per market in this browser; the one being placed follows the pointer until its last click.
+  const [tool, setTool] = useState<DrawTool>("cursor");
+  const [drawings, setDrawings] = useState<Drawing[]>([]);
+  const [textAt, setTextAt] = useState<{ x: number; y: number; point: DrawPoint } | null>(null);
+  const [emoji, setEmoji] = useState(EMOJIS[0]);
+  const drawRef = useRef<DrawingsPrimitive | null>(null);
+  const draw = useRef({ tool: "cursor" as DrawTool, items: [] as Drawing[], pts: [] as DrawPoint[], hover: null as DrawPoint | null, measure: null as Drawing | null, emoji: EMOJIS[0], stroke: null as DrawPoint[] | null });
+  draw.current.tool = tool;
+  draw.current.items = drawings;
+  draw.current.emoji = emoji;
+  const syncDrawings = () => {
+    const d = draw.current;
+    let draft: Drawing | null = null;
+    if (d.stroke) draft = { id: "draft", type: "brush", pts: d.stroke };
+    else if (d.pts.length && d.hover && d.tool !== "cursor") draft = shapeOf(d.tool, [...d.pts, d.hover], "draft");
+    drawRef.current?.set(d.measure ? [...d.items, d.measure] : d.items, draft);
+  };
+  const commitDrawings = (next: Drawing[]) => {
+    setDrawings(next);
+    saveDrawings(market.symbol, next);
+  };
+  const commitRef = useRef(commitDrawings);
+  commitRef.current = commitDrawings;
+  const resetDraft = () => {
+    draw.current.pts = [];
+    draw.current.measure = null;
+    draw.current.stroke = null;
+    setTextAt(null);
+  };
+  const pickTool = (t: DrawTool) => {
+    resetDraft();
+    setTool(t);
+  };
+  const finish = () => {
+    draw.current.tool = "cursor"; // at once: a click arriving right after must not start a new shape
+    setTool("cursor");
+  };
+  // Chart click while a tool is active: place a point (read through a ref, the chart subscription is set up once)
+  const drawClick = useRef<(x: number, y: number) => boolean>(() => false);
+  drawClick.current = (x, y) => {
+    const d = draw.current;
+    if (d.measure) {
+      d.measure = null; // a finished measurement disappears on the next click
+      syncDrawings();
+      if (d.tool === "cursor") return true;
+    }
+    if (d.tool === "cursor") return false;
+    if (d.tool === "brush") return true; // strokes come from press-and-drag
+    const point = drawRef.current?.pointAt(x, y);
+    if (!point) return true;
+    const t = d.tool;
+    if (t === "text") {
+      setTextAt({ x, y, point });
+      return true;
+    }
+    if (t === "emoji") {
+      commitDrawings([...d.items, { id: crypto.randomUUID(), type: "emoji", a: point, text: d.emoji }]);
+      finish();
+      return true;
+    }
+    d.pts = [...d.pts, point];
+    d.hover = point;
+    if (d.pts.length < CLICKS[t]) {
+      syncDrawings();
+      return true;
+    }
+    const done = shapeOf(t, d.pts, crypto.randomUUID());
+    d.pts = [];
+    if (done && t === "measure") d.measure = done;
+    else if (done) commitDrawings([...d.items, done]);
+    finish();
+    syncDrawings();
+    return true;
+  };
+  useEffect(() => {
+    resetDraft();
+    setDrawings(loadDrawings(market.symbol));
+  }, [market.symbol]);
+  useEffect(() => syncDrawings(), [drawings, tool]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      resetDraft();
+      setTool("cursor");
+      syncDrawings();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // The chart library is imported lazily; kept here so indicators can create series later.
   const libRef = useRef<ChartLib | null>(null);
 
@@ -118,16 +208,67 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
       );
 
       chart.subscribeClick((p) => {
+        // While drawing (or dismissing a measurement) a click places a point instead of picking a limit price
+        if (draw.current.tool !== "cursor" || draw.current.measure) return;
         if (!p.point || !pickRef.current) return;
         const price = series.coordinateToPrice(p.point.y);
         if (price != null && Number(price) > 0) pickRef.current(+Number(price).toFixed(Number(price) < 10 ? 4 : 1));
       });
+      // Drawing points come from the browser's own clicks: the chart's click event drops a second click that follows
+      // quickly (it waits for a double-click), which would lose points placed fast. Only the price pane takes points.
+      const onDrawClick = (e: MouseEvent) => {
+        const r = el.getBoundingClientRect();
+        const x = e.clientX - r.left;
+        const y = e.clientY - r.top;
+        const paneH = chart.panes()[0]?.getHeight() ?? r.height;
+        if (x >= 0 && y >= 0 && x <= chart.timeScale().width() && y <= paneH) drawClick.current(x, y);
+      };
+      el.addEventListener("click", onDrawClick);
+      // Brush: press, drag, release. Chart panning is paused during the stroke so the drag draws instead of scrolling.
+      const local = (e: PointerEvent) => {
+        const r = el.getBoundingClientRect();
+        return { x: e.clientX - r.left, y: e.clientY - r.top };
+      };
+      const onBrushDown = (e: PointerEvent) => {
+        if (draw.current.tool !== "brush") return;
+        const { x, y } = local(e);
+        const pt = drawRef.current?.pointAt(x, y);
+        if (!pt) return;
+        chart.applyOptions({ handleScroll: false, handleScale: false });
+        draw.current.stroke = [pt];
+        el.setPointerCapture(e.pointerId);
+      };
+      const onBrushMove = (e: PointerEvent) => {
+        const stroke = draw.current.stroke;
+        if (!stroke) return;
+        const { x, y } = local(e);
+        const pt = drawRef.current?.pointAt(x, y);
+        if (pt) stroke.push(pt);
+        syncDrawings();
+      };
+      const onBrushUp = () => {
+        const stroke = draw.current.stroke;
+        if (!stroke) return;
+        draw.current.stroke = null;
+        chart.applyOptions({ handleScroll: true, handleScale: true });
+        if (stroke.length > 1) commitRef.current([...draw.current.items, { id: crypto.randomUUID(), type: "brush", pts: stroke.filter((_, i) => i % 2 === 0 || i === stroke.length - 1) }]);
+        finish();
+        syncDrawings();
+      };
+      el.addEventListener("pointerdown", onBrushDown);
+      el.addEventListener("pointermove", onBrushMove);
+      el.addEventListener("pointerup", onBrushUp);
       chart.subscribeCrosshairMove((p) => {
         const d = p.time ? candles.find((c) => c.time === p.time) : undefined;
         setHover(d ?? null);
         // B / S marker under the pointer (hover, or tap on touch screens): show its fill details
         const c = p.point ? (markersRef.current?.clusterAt(p.point.x, p.point.y) ?? null) : null;
         setMarkTip((prev) => (prev?.fills[0]?.id === c?.fills[0]?.id && prev?.x === c?.x && prev?.y === c?.y ? prev : c));
+        // Second point of a trend line / ray / measure follows the pointer
+        if (draw.current.pts.length && p.point) {
+          draw.current.hover = drawRef.current?.pointAt(p.point.x, p.point.y) ?? draw.current.hover;
+          syncDrawings();
+        }
       });
       chart.timeScale().fitContent();
       // A few empty bars on the right so the newest candle (and a B / S marker on it) is not under the price label
@@ -140,14 +281,23 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
       series.attachPrimitive(markers);
       markersRef.current = markers;
       applyMarks();
+      const drawLayer = new DrawingsPrimitive(() => barsRef.current.map((b) => b.time));
+      series.attachPrimitive(drawLayer);
+      drawRef.current = drawLayer;
+      syncDrawings();
       indRef.current = new Map();
       syncIndicators();
       dispose = () => {
+        el.removeEventListener("click", onDrawClick);
+        el.removeEventListener("pointerdown", onBrushDown);
+        el.removeEventListener("pointermove", onBrushMove);
+        el.removeEventListener("pointerup", onBrushUp);
         chart.remove();
         chartRef.current = null;
         seriesRef.current = null;
         volumeRef.current = null;
         markersRef.current = null;
+        drawRef.current = null;
         indRef.current = new Map();
       };
     });
@@ -381,8 +531,40 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
       <div className="relative min-h-0 flex-1">
         {view === "Price Chart" ? (
           <>
-            <div ref={box} className="absolute inset-0" />
-            {markTip && <MarkTooltip tip={markTip} />}
+            <DrawToolbar
+              tool={tool}
+              onTool={pickTool}
+              emoji={emoji}
+              onEmoji={(e) => {
+                setEmoji(e);
+                pickTool("emoji");
+              }}
+              canUndo={drawings.length > 0}
+              onUndo={() => commitDrawings(drawings.slice(0, -1))}
+              onClear={() => commitDrawings([])}
+            />
+            <div className={cn("absolute inset-y-0 left-[36px] right-0", tool !== "cursor" && "cursor-crosshair")}>
+              <div ref={box} className="absolute inset-0" />
+              {markTip && <MarkTooltip tip={markTip} />}
+              {textAt && (
+                <input
+                  autoFocus
+                  aria-label="Chart text"
+                  placeholder="Text, then Enter"
+                  maxLength={80}
+                  className="absolute z-10 w-[160px] border border-gold-accent/50 bg-[#16140f] px-[6px] py-[3px] text-[12px] text-white outline-none"
+                  style={{ left: textAt.x, top: textAt.y - 12 }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      const text = e.currentTarget.value.trim();
+                      if (text) commitDrawings([...drawings, { id: crypto.randomUUID(), type: "text", a: textAt.point, text }]);
+                      pickTool("cursor");
+                    }
+                  }}
+                  onBlur={() => pickTool("cursor")}
+                />
+              )}
+            </div>
             {!hasData && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-[10px] px-[24px] text-center text-[12px] text-white/50">
                 {history.isPending ? (
@@ -456,6 +638,77 @@ function MarkTooltip({ tip }: { tip: MarkCluster }) {
         </div>
       ))}
       {rows.length > 5 && <p className="text-white/50">+{rows.length - 5} more in Trade history</p>}
+    </div>
+  );
+}
+
+const EMOJIS = ["🚀", "🎯", "⚠️", "👍", "👎", "🔥", "💰", "📈", "📉", "❤️", "😀", "🤔"];
+
+/** Shape for a tool from its placed points (the last point may be the pointer while placing). */
+function shapeOf(t: DrawTool, pts: DrawPoint[], id: string): Drawing | null {
+  const [a, b, c] = pts;
+  if (a && t === "hline") return { id, type: "hline", a };
+  if (!a || !b) return null;
+  if (t === "trend" || t === "ray" || t === "measure" || t === "fib") return { id, type: t, a, b };
+  if (t === "position") return { id, type: "position", a, b, ...(c ? { c } : {}) };
+  if (t === "pattern") return { id, type: "pattern", pts: pts.slice(0, 5) };
+  return null;
+}
+
+const TOOLS: { id: Exclude<DrawTool, "emoji">; label: string; icon: typeof Crosshair }[] = [
+  { id: "cursor", label: "Crosshair", icon: Crosshair },
+  { id: "trend", label: "Trend line", icon: Slash },
+  { id: "ray", label: "Ray", icon: MoveUpRight },
+  { id: "hline", label: "Horizontal line", icon: Minus },
+  { id: "fib", label: "Fib retracement", icon: Rows4 },
+  { id: "pattern", label: "XABCD pattern", icon: Waypoints },
+  { id: "position", label: "Long / short position", icon: ArrowUpDown },
+  { id: "measure", label: "Measure", icon: Ruler },
+  { id: "brush", label: "Brush", icon: Brush },
+  { id: "text", label: "Text", icon: Type },
+];
+
+/** Left drawing toolbar: pick a tool, then click the chart (two clicks for lines, three for a position, five for XABCD; drag for the brush). Esc cancels. */
+function DrawToolbar({ tool, onTool, emoji, onEmoji, canUndo, onUndo, onClear }: { tool: DrawTool; onTool: (t: DrawTool) => void; emoji: string; onEmoji: (e: string) => void; canUndo: boolean; onUndo: () => void; onClear: () => void }) {
+  const [palette, setPalette] = useState(false);
+  const btn = "flex h-[28px] w-[30px] shrink-0 items-center justify-center text-white/60 hover:bg-white/[0.06] hover:text-white disabled:opacity-30 disabled:hover:bg-transparent";
+  const on = "bg-gold-accent/15 text-gold-accent hover:text-gold-accent";
+  return (
+    <div role="toolbar" aria-label="Drawing tools" aria-orientation="vertical" className="absolute inset-y-0 left-0 z-10 flex w-[36px] flex-col items-center gap-[1px] overflow-y-auto border-r border-white/[0.06] pt-[4px] [scrollbar-width:none]">
+      {TOOLS.map(({ id, label, icon: Icon }) => (
+        <button key={id} type="button" title={label} aria-label={label} aria-pressed={tool === id} onClick={() => onTool(id)} className={cn(btn, tool === id && on)}>
+          <Icon className="h-[16px] w-[16px]" strokeWidth={1.5} />
+        </button>
+      ))}
+      <button type="button" title="Emoji" aria-label="Emoji" aria-pressed={tool === "emoji"} aria-expanded={palette} onClick={() => setPalette((v) => !v)} className={cn(btn, tool === "emoji" && on)}>
+        <Smile className="h-[16px] w-[16px]" strokeWidth={1.5} />
+      </button>
+      {palette && (
+        <div role="listbox" aria-label="Choose emoji" className="fixed z-20 ml-[38px] grid w-[132px] grid-cols-4 gap-[2px] border border-white/10 bg-[#16140f] p-[4px] shadow-lg" style={{ marginTop: -4 }}>
+          {EMOJIS.map((e) => (
+            <button
+              key={e}
+              type="button"
+              role="option"
+              aria-selected={e === emoji}
+              onClick={() => {
+                onEmoji(e);
+                setPalette(false);
+              }}
+              className={cn("h-[30px] text-[18px] hover:bg-white/[0.08]", e === emoji && "bg-gold-accent/15")}
+            >
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
+      <span aria-hidden className="my-[3px] h-px w-[20px] shrink-0 bg-white/10" />
+      <button type="button" title="Undo last drawing" aria-label="Undo last drawing" disabled={!canUndo} onClick={onUndo} className={btn}>
+        <Undo2 className="h-[16px] w-[16px]" strokeWidth={1.5} />
+      </button>
+      <button type="button" title="Remove all drawings" aria-label="Remove all drawings" disabled={!canUndo} onClick={onClear} className={btn}>
+        <Trash2 className="h-[16px] w-[16px]" strokeWidth={1.5} />
+      </button>
     </div>
   );
 }
