@@ -6,7 +6,7 @@ import { fmtPrice, type Market } from "./data";
 import { Divider, MarketIcon, Stat } from "./ui";
 
 /** mm:ss until the next funding, ticking every second. */
-function Countdown({ to }: { to: number }) {
+export function Countdown({ to }: { to: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);

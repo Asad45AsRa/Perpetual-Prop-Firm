@@ -36,9 +36,12 @@ export type TradingPrefs = {
   animateBook: boolean;
   bookSize: boolean;
   chartClick: boolean;
+  chartGrid: boolean;
+  chartLog: boolean;
+  chartMagnet: boolean;
 };
 
-const DEFAULTS: TradingPrefs = { confirmOrders: true, confirmCancels: true, hideBalances: false, animateBook: true, bookSize: false, chartClick: true };
+const DEFAULTS: TradingPrefs = { confirmOrders: true, confirmCancels: true, hideBalances: false, animateBook: true, bookSize: false, chartClick: true, chartGrid: true, chartLog: false, chartMagnet: false };
 const KEY = "perpeye.tradingPrefs";
 const listeners = new Set<() => void>();
 let cache: TradingPrefs | null = null;

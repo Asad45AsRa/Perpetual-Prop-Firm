@@ -10,6 +10,7 @@ import { IndicatorsDialog, type IndicatorScope } from "./IndicatorsDialog";
 import { useCandles, useLiveCandle } from "./marketData";
 import { Checkbox, MarketIcon } from "./ui";
 import { DepthChart } from "./DepthChart";
+import { FundingChart } from "./FundingChart";
 import { useTabState, useTradingPrefs } from "./TradingPrefs";
 import { TradeMarkersPrimitive, type MarkCluster, type TradeMark } from "./tradeMarkers";
 import { CLICKS, DrawingsPrimitive, loadDrawings, saveDrawings, type DrawPoint, type DrawTool, type Drawing } from "./chartDrawings";
@@ -19,7 +20,63 @@ const NO_INDICATORS = new Set<string>();
 const NO_TRADES: TradeMark[] = [];
 type ChartLib = typeof import("lightweight-charts");
 
-const VIEWS = ["Price Chart", "Depth"] as const;
+const GRID = "rgba(255,255,255,0.04)";
+/** Grid, price scale and crosshair options from the Chart Settings popup. */
+const chartLook = (lib: ChartLib, p: { chartGrid: boolean; chartLog: boolean; chartMagnet: boolean }) => ({
+  grid: { vertLines: { color: GRID, visible: p.chartGrid }, horzLines: { color: GRID, visible: p.chartGrid } },
+  crosshair: { mode: p.chartMagnet ? lib.CrosshairMode.Magnet : lib.CrosshairMode.Normal },
+  rightPriceScale: { borderVisible: false, mode: p.chartLog ? lib.PriceScaleMode.Logarithmic : lib.PriceScaleMode.Normal },
+});
+
+const SETTINGS = [
+  { key: "chartGrid", label: "Grid lines" },
+  { key: "chartLog", label: "Log price scale" },
+  { key: "chartMagnet", label: "Snap crosshair to candles" },
+  { key: "chartClick", label: "Click chart to set limit price" },
+] as const;
+
+/** Footer "Chart Settings" popup; choices are saved in this browser. */
+function ChartSettings({ disabled }: { disabled: boolean }) {
+  const [prefs, setPref] = useTradingPrefs();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [open]);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        className={cn("flex items-center gap-[4px] text-[10px] hover:text-white disabled:opacity-40", open ? "text-white" : "text-white/50")}
+      >
+        <Menu aria-hidden className="h-[14px] w-[14px]" /> Chart Settings
+      </button>
+      {open && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
+          <div
+            role="dialog"
+            aria-label="Chart settings"
+            className="absolute bottom-[26px] left-0 z-30 flex w-[230px] flex-col gap-[10px] border border-gold-accent/20 bg-[#1f1c16] p-[12px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+          >
+            <p className="text-[12px] text-white">Chart settings</p>
+            {SETTINGS.map((s) => (
+              <Checkbox key={s.key} checked={prefs[s.key]} onChange={(v) => setPref(s.key, v)} label={s.label} size="text-[11px]" />
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+const VIEWS = ["Price Chart", "Depth", "Funding"] as const;
 type View = (typeof VIEWS)[number];
 
 /** Figma chart panel: interval / indicators / view tabs, OHLC legend, candles + volume, chart footer. */
@@ -28,6 +85,8 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
   const [prefs] = useTradingPrefs();
   const pickRef = useRef<((price: number) => void) | undefined>(undefined);
   pickRef.current = prefs.chartClick ? onPickPrice : undefined;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
   const [interval, setChartInterval] = useTabState<ChartInterval>("interval", "1h", CHART_INTERVALS);
   const [view, setView] = useState<View>("Price Chart");
   const [showVolume, setShowVolume] = useState(true);
@@ -163,7 +222,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
 
     // Loaded on demand: the chart library touches the browser, so it must not run during server rendering.
     import("lightweight-charts").then((lib) => {
-      const { createChart, CrosshairMode, LineStyle, CandlestickSeries, HistogramSeries } = lib;
+      const { createChart, LineStyle, CandlestickSeries, HistogramSeries } = lib;
       const el = box.current;
       if (cancelled || !el) return;
       libRef.current = lib;
@@ -178,12 +237,10 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
           // "Below chart" indicators get their own panes under the price, split by a faint line.
           panes: { separatorColor: "rgba(255,255,255,0.08)", separatorHoverColor: "rgba(153,128,74,0.3)" },
         },
-        grid: { vertLines: { color: "rgba(255,255,255,0.04)" }, horzLines: { color: "rgba(255,255,255,0.04)" } },
-        crosshair: { mode: CrosshairMode.Normal },
+        ...chartLook(lib, prefsRef.current),
         // 4 decimals only for small non-zero prices (e.g. EUR/USD 1.0842); indicator axes like RSI keep 2.
         localization: { priceFormatter: (p: number) => fmtNum(p, p !== 0 && Math.abs(p) < 10 ? 4 : 2) },
         timeScale: { borderVisible: false, timeVisible: interval !== "D" && interval !== "W" },
-        rightPriceScale: { borderVisible: false },
       });
       const series = chart.addSeries(CandlestickSeries, {
         upColor: TRADE_COLORS.long,
@@ -307,6 +364,11 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
       dispose();
     };
   }, [candles, interval, view, hasData]);
+
+  // Chart settings popup: applied live to the open chart (and at creation through prefsRef)
+  useEffect(() => {
+    if (chartRef.current && libRef.current) chartRef.current.applyOptions(chartLook(libRef.current, prefs));
+  }, [prefs]);
 
   useEffect(() => {
     volumeRef.current?.applyOptions({ visible: showVolume });
@@ -477,7 +539,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
       </div>
 
       {/* OHLC legend (follows the crosshair) */}
-      <p className="flex shrink-0 flex-wrap items-center gap-x-[8px] px-[16px] text-[12px] leading-none text-white/50">
+      <p className={cn("flex shrink-0 flex-wrap items-center gap-x-[8px] px-[16px] text-[12px] leading-none text-white/50", view === "Funding" && "hidden")}>
         <MarketIcon symbol={market.symbol} icon={market.icon} fallbacks={market.logoFallbacks} size={16} />
         <span className="text-white">{market.symbol}</span> {interval.toUpperCase()} USD <span className="text-white/20">|</span> Trade-price candles
         <span>
@@ -584,7 +646,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
             )}
           </>
         ) : (
-          <DepthChart market={market} />
+          view === "Depth" ? <DepthChart market={market} /> : <FundingChart market={market} />
         )}
       </div>
 
@@ -592,9 +654,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
       <div className="flex h-[50px] shrink-0 items-center gap-[16px] border-t border-white/[0.06] px-[16px]">
         <Checkbox checked={showPositions} onChange={setShowPositions} label="My Positions" size="text-[10px]" />
         <Checkbox checked={showVolume} onChange={setShowVolume} label="Volume" size="text-[10px]" />
-        <span className="flex items-center gap-[4px] text-[10px] text-white/50">
-          <Menu aria-hidden className="h-[14px] w-[14px]" /> Chart Settings
-        </span>
+        <ChartSettings disabled={view !== "Price Chart"} />
         <div className="flex items-center gap-[8px]">
           <button type="button" onClick={() => zoom(1.25)} aria-label="Zoom out" disabled={view !== "Price Chart"} className="flex h-[26px] w-[26px] items-center justify-center bg-gold-accent/10 text-white/60 hover:text-white disabled:opacity-40">
             <Minus className="h-[12px] w-[12px]" />
