@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { TraderSidebar } from "@/components/trader-dashboard/TraderSidebar";
 import { AccountBar } from "./AccountBar";
@@ -15,6 +16,33 @@ import { PriceChart } from "./PriceChart";
 import { TerminalRail } from "./TerminalRail";
 import { isLive, useAccountStream, useOrderHistory, useRisk, useTradingAccounts, useFundingHistory, useChartFills, toLiveAccountView, type LiveAccount } from "./tradingApi";
 import { useTabState } from "./TradingPrefs";
+
+const goldBtn = "flex h-[44px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[16px] text-[14px] text-ink transition-opacity hover:opacity-90";
+
+/** Figma notice card over the trading area (breached account / no account). */
+function TerminalNotice({ title, titleClass, children, actions, onDismiss }: { title: string; titleClass: string; children: ReactNode; actions: ReactNode; onDismiss: () => void }) {
+  // Esc or a click anywhere outside the card closes it (the terminal stays usable afterwards).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onDismiss();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onDismiss]);
+  return (
+    <div onClick={(e) => e.target === e.currentTarget && onDismiss()} className="fixed inset-0 z-50 flex items-center justify-center bg-ink/70 px-[12px] backdrop-blur-[3px]">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="terminal-notice-title" aria-describedby="terminal-notice-text" className="w-full max-w-[380px] border border-gold-accent/20 bg-[#1E1B15] px-[16px] pb-[16px] pt-[22px] text-center shadow-[0_20px_60px_rgba(0,0,0,0.5)]">
+        <h2 id="terminal-notice-title" className={cn("text-[22px] leading-tight", titleClass)}>
+          {title}
+        </h2>
+        <p id="terminal-notice-text" className="mx-auto mt-[8px] max-w-[300px] text-[12px] leading-[1.4] text-white/60">
+          {children}
+        </p>
+        <div className="mt-[20px]">{actions}</div>
+      </div>
+    </div>
+  );
+}
+
+const BREACH_LIMIT: Record<string, string> = { DAILY_LOSS_BREACH: "Daily Loss Limit", MAX_DRAWDOWN_BREACH: "Max Drawdown Limit" };
 
 /**
  * Figma "Terminal Design" (1440 frame): icon rail + account bar, then
@@ -32,6 +60,9 @@ export function TerminalPage() {
   // Real accounts from the backend. Until they load (or when nobody is signed in) the demo accounts stay, exactly as before.
   const { metas, status } = useTradingAccounts();
   const liveMode = status === "ready" && metas.length > 0;
+  const noAccount = status === "ready" && metas.length === 0;
+  // Which notice was closed (by clicking outside / Esc): "none" for the no-account card, else the breached account id. Reload shows it again.
+  const [dismissed, setDismissed] = useState<string | null>(null);
   const selectedId = liveMode ? (metas.find((a) => a.id === accountId)?.id ?? metas[0].id) : null;
   const stream = useAccountStream(selectedId);
   const risk = useRisk(selectedId);
@@ -50,6 +81,9 @@ export function TerminalPage() {
   const market = markets.find((m) => m.symbol === symbol) ?? markets[0];
   const account = accounts.find((a) => a.id === (selectedId ?? accountId)) ?? accounts[0];
   const live: LiveAccount | null = isLive(account) ? account : null;
+  const showNoAccount = noAccount && dismissed !== "none";
+  const showBreached = !noAccount && !!live?.breached && dismissed !== live.id;
+  const dismiss = () => setDismissed(noAccount ? "none" : (live?.id ?? null));
   // Chart B / S markers: executions of the selected account on the selected market only
   const chartFills = useChartFills(selectedId, market?.symbol ?? "", stream.fills, stream.socketUp);
   const chartTrades = useMemo(() => chartFills.map((f) => ({ id: f.id, time: Math.floor(Date.parse(f.createdAt) / 1000), price: Number(f.price), side: f.side, size: Number(f.size), fee: f.fee != null ? Number(f.fee) : null })), [chartFills]);
@@ -91,20 +125,41 @@ export function TerminalPage() {
 
       <main className="min-w-0 flex-1 px-[10px] pb-[10px] pt-[10px] lg:pt-[23px]">
         <h1 className="sr-only">Trading terminal</h1>
-        <AccountBar account={account} accounts={accounts} onSelect={setAccountId} onMenu={() => setMenuOpen(true)} />
+        {/* No account: the demo figures in the bar are not the user's, so they are dimmed with the rest */}
+        <div className={cn(showNoAccount && "opacity-40 blur-[3px]")}>
+          <AccountBar account={account} accounts={accounts} onSelect={setAccountId} onMenu={() => setMenuOpen(true)} />
+        </div>
 
-        {/* Signed in without any account: the demo accounts stay visible, nothing is sent; point to the checkout */}
-        {status === "ready" && metas.length === 0 && (
-          <div role="status" className="mt-[10px] flex flex-wrap items-center justify-between gap-[12px] border-l-[1.5px] border-gold-accent bg-gold-accent/10 px-[16px] py-[10px] text-[13px] text-[#C9B27A]">
-            <span>You don&apos;t have a trading account yet. The terminal shows a demo account until you start a challenge.</span>
-            <a href="/dashboard/challenges" className="bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[14px] py-[7px] text-[12px] text-ink">
-              Start a challenge
-            </a>
-          </div>
+        <div className="relative">
+        {/* Signed in without any account, or the selected account is breached: the trading area is covered (the account bar stays usable to switch). */}
+        {showNoAccount ? (
+          <TerminalNotice onDismiss={dismiss} title="No Active Trading Account" titleClass="text-white" actions={<Link href="/dashboard/challenges" className={goldBtn}>Explore Challenges</Link>}>
+            You don&apos;t have an active trading account yet. Get started by choosing a challenge and begin your trading journey with Perpeye.
+          </TerminalNotice>
+        ) : (
+          showBreached && live && (
+            <TerminalNotice
+              onDismiss={dismiss}
+              title="Account Breached"
+              titleClass="text-trade-short"
+              actions={
+                <div className="grid grid-cols-2 gap-[10px]">
+                  <Link href="/dashboard" className="flex h-[44px] items-center justify-center bg-white/[0.06] px-[12px] text-[14px] text-white transition-colors hover:bg-white/[0.1]">
+                    Go to Dashboard
+                  </Link>
+                  <Link href="/dashboard/challenges" className={goldBtn}>
+                    Buy New Challenge
+                  </Link>
+                </div>
+              }
+            >
+              {live.breachType && BREACH_LIMIT[live.breachType] ? `Your account has been breached because you exceeded your ${BREACH_LIMIT[live.breachType]}.` : "Your account has been breached and is no longer active for trading."}
+            </TerminalNotice>
+          )
         )}
 
         {/* auto + 1fr rows: the tall order form (spans both rows) grows the table row, not the chart row. */}
-        <div className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? "xl:grid-cols-[minmax(0,1fr)_275px_296px]" : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
+        <div inert={showNoAccount || showBreached} className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? "xl:grid-cols-[minmax(0,1fr)_275px_296px]" : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
           <div className="flex min-w-0 flex-col gap-[10px] xl:col-start-1 xl:row-start-1">
             <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} feedStatus={ticks[market.symbol]?.feedStatus} />
             <PriceChart market={market} trades={chartTrades} onPickPrice={(price) => setPickedPrice({ price, n: Date.now(), symbol: market.symbol })} />
@@ -124,6 +179,7 @@ export function TerminalPage() {
           <div className={cn("min-w-0 xl:col-start-1 xl:row-start-2", bookOpen && "xl:col-span-2")}>
             <PositionsPanel account={account} market={market} data={live ? { positions: live.positions, orders: stream.orders, fills: stream.fills, history, funding, refresh: stream.refresh } : null} />
           </div>
+        </div>
         </div>
       </main>
 

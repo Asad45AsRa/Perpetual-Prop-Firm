@@ -6,11 +6,11 @@ import { Panel, PanelTitle, tabChip } from "@/components/affiliate-dashboard/Pan
 import { AccountSelect } from "./AccountSelect";
 import { PNL_RANGES, type PnlDay, type PnlRange } from "./data";
 import { dailyPnl, useAccountsPerformance } from "./performanceData";
-import { useAccounts } from "./traderApi";
+import { accountsInGroup, GROUP_OPTIONS, useAccounts } from "./traderApi";
 
 
 const GREEN = "#47a847";
-const RED = "#E5484D";
+const RED = "#C71919";
 
 export const money = (n: number, signed = false) =>
   `${n < 0 ? "-" : signed && n > 0 ? "+" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -58,12 +58,12 @@ export function PnlChart() {
   const [active, setActive] = useState<number | null>(null);
   const gradId = useId();
 
-  // Real accounts of the trader; "all" adds every account's daily net trading result together
+  // Group of the trader's real accounts (no demo); their daily net trading results are added together
   const accounts = useAccounts().data ?? [];
-  const options = [{ value: "all", label: "All" }, ...accounts.map((a) => ({ value: a.id, label: `#PE-${a.id.slice(-4).toUpperCase()}` }))];
-  const selected = account === "all" ? accounts : accounts.filter((a) => a.id === account);
+  const options = GROUP_OPTIONS.filter((o) => o.value !== "inactive");
+  const selected = accountsInGroup(accounts, account);
   const ids = selected.map((a) => a.id);
-  const { perf, loading } = useAccountsPerformance(accounts.map((a) => a.id));
+  const { perf, loading } = useAccountsPerformance(accountsInGroup(accounts, "all").map((a) => a.id));
   const days = dailyPnl(ids, perf, range);
   const size = selected.reduce((sum, a) => sum + Number(a.startingBalance), 0);
 
@@ -265,7 +265,7 @@ export function PnlChart() {
             <dd
               className={cn(
                 "mt-[4px] text-[15px] leading-[1.2]",
-                "tone" in t && t.tone === "green" ? "text-[#47a847]" : "tone" in t && t.tone === "red" ? "text-[#E5484D]" : "text-white",
+                "tone" in t && t.tone === "green" ? "text-[#47a847]" : "tone" in t && t.tone === "red" ? "text-[#C71919]" : "text-white",
               )}
             >
               {t.value}

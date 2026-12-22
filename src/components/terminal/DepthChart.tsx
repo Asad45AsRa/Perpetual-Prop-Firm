@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { TRADE_COLORS, fmtNum, fmtPrice, type Market } from "./data";
 import { useBookAndTrades } from "./marketData";
 
@@ -34,18 +34,15 @@ export function DepthChart({ market }: { market: Market }) {
       <p className="flex items-baseline gap-[10px] text-[14px] text-white">
         Market depth <span className="text-[11px] text-white/50">{BUCKETS} price buckets</span>
       </p>
-      <span className="relative inline-flex items-center">
-        <select
-          aria-label="Depth unit"
-          value={unit}
-          onChange={(e) => setUnit(e.target.value as "base" | "USD")}
-          className="h-[26px] cursor-pointer appearance-none bg-transparent pl-[6px] pr-[18px] text-[12px] text-white/70 outline-none [&>option]:bg-[#1f1c16]"
-        >
-          <option value="base">{market.symbol}</option>
-          <option value="USD">USD</option>
-        </select>
-        <ChevronDown aria-hidden className="pointer-events-none absolute right-[2px] h-[12px] w-[12px] text-white/50" />
-      </span>
+      <Dropdown
+        label="Depth unit"
+        value={unit}
+        onChange={setUnit}
+        options={[{ value: "base", label: market.symbol }, { value: "USD", label: "USD" }] as const}
+        className="h-[26px]"
+        buttonClassName="pl-[6px] pr-[2px] text-[12px] text-white/70"
+        chevronClassName="text-white/50"
+      />
     </div>
   );
 

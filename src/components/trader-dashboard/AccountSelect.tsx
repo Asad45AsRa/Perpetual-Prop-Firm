@@ -1,8 +1,8 @@
-import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { ACCOUNT_OPTIONS } from "./data";
 
-/** Small "All ▾" account picker (Figma), a native select so keyboard/screen-reader behaviour comes for free. */
+/** Small "All ▾" account picker (Figma). */
 export function AccountSelect({
   id,
   value,
@@ -15,29 +15,20 @@ export function AccountSelect({
   value: string;
   onChange: (v: string) => void;
   options?: { value: string; label: string }[];
-  /** Screen-reader label (visually hidden). */
+  /** Accessible name. */
   label?: string;
   className?: string;
 }) {
   return (
-    <div className={cn("relative w-[110px]", className)}>
-      <label htmlFor={id} className="sr-only">
-        {label}
-      </label>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-[28px] w-full appearance-none border-[0.57px] border-white/[0.13] bg-white/[0.06] pl-[10px] pr-[26px] text-[11px] text-white outline-none transition-colors focus:border-gold-accent [&>option]:bg-ink"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-[8px] top-1/2 h-[13px] w-[13px] -translate-y-1/2 text-white/50" />
-    </div>
+    <Dropdown
+      id={id}
+      value={value}
+      onChange={onChange}
+      options={options}
+      label={label}
+      className={cn("h-[28px] w-[110px]", className)}
+      buttonClassName="border-[0.57px] border-white/[0.13] bg-white/[0.06] pl-[10px] pr-[8px] text-[11px] hover:border-gold-accent/50"
+      chevronClassName="h-[13px] w-[13px] text-white/50"
+    />
   );
 }
-//

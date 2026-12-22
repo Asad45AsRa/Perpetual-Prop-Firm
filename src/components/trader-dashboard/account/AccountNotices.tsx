@@ -75,7 +75,7 @@ function BreachReview({ accountId, risk }: { accountId: string; risk: ApiRisk })
         >
           {busy ? "Sending…" : "Request review"}
         </button>
-        {error && <span role="alert" className="text-[12px] text-[#FF8A8A]">{error}</span>}
+        {error && <span role="alert" className="text-[12px] text-[#C71919]">{error}</span>}
       </div>
     </div>
   );
@@ -91,7 +91,7 @@ export function AccountNotices({ accountId, risk }: { accountId: string; risk: A
     <div className="flex flex-col gap-[10px] empty:hidden">
       {breached && (
         <section role="alert" className="border-l-[1.5px] border-[#C71919] bg-[#C71919]/[0.12] px-[16px] py-[13px]">
-          <p className="text-[14px] text-[#FF8A8A]">
+          <p className="text-[14px] text-[#C71919]">
             {risk.status === "DISABLED" ? "Account disabled" : "Account breached"}
             {risk.breach ? `: ${BREACH_TEXT[risk.breach.type] ?? risk.breach.type} reached (${utc(risk.breach.at)} UTC).` : "."}
           </p>
@@ -100,7 +100,7 @@ export function AccountNotices({ accountId, risk }: { accountId: string; risk: A
         </section>
       )}
       {!breached && level && (
-        <p role="status" className={cn("border-l-[1.5px] px-[16px] py-[10px] text-[13px]", risk.usage.level === "CRITICAL" ? "border-[#C71919] bg-[#C71919]/[0.12] text-[#FF8A8A]" : "border-gold-accent bg-gold-accent/10 text-[#C9B27A]")}>
+        <p role="status" className={cn("border-l-[1.5px] px-[16px] py-[10px] text-[13px]", risk.usage.level === "CRITICAL" ? "border-[#C71919] bg-[#C71919]/[0.12] text-[#C71919]" : "border-gold-accent bg-gold-accent/10 text-[#C9B27A]")}>
           {level}
         </p>
       )}

@@ -28,7 +28,7 @@ import type { TerminalAccount } from "./data";
 /* ---------------- Backend payload types ---------------- */
 
 type AccountStatus = "ACTIVE" | "PASSED" | "BREACHED" | "DISABLED";
-export type ApiAccount = { id: string; stage: "CHALLENGE" | "FUNDED"; status: AccountStatus; startingBalance: string; plan?: { name: string } | null; createdAt: string };
+export type ApiAccount = { id: string; stage: "CHALLENGE" | "FUNDED"; status: AccountStatus; startingBalance: string; plan?: { name: string; productKey?: string | null } | null; createdAt: string };
 
 export type ApiPosition = {
   id: string;
@@ -209,7 +209,7 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     live: true,
     id: meta.id,
     // Backend accounts have no "PE-n" number, so the last 4 characters of the id are used as the short name.
-    name: `Account #PE-${meta.id.slice(-4).toUpperCase()}`,
+    name: `${meta.plan?.productKey === "DEMO" ? "Demo" : "Account"} #PE-${meta.id.slice(-4).toUpperCase()}`,
     details: `${compact(start)} · ${meta.plan?.name ?? meta.stage}`,
     active: status === "ACTIVE" || status === "PASSED",
     breached: status === "BREACHED" || status === "DISABLED",

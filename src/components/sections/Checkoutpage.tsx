@@ -7,9 +7,9 @@ import { errorText } from "@/components/terminal/tradingApi";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { Dropdown } from "@/components/ui/Dropdown";
 import {
   LuArrowUpRight,
-  LuChevronDown,
   LuChevronsUpDown,
   LuCheck,
 } from "react-icons/lu";
@@ -150,23 +150,18 @@ function SelectField({
   onChange: (v: string) => void;
 }) {
   return (
-    <label className="block">
+    <div className="block">
       <span className="mb-3 block text-[12px] leading-4 text-white/70">{label}</span>
-      <span className="relative block">
-        <select
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-10 w-full appearance-none border-0 bg-white/[0.06] px-3 text-[13px] font-medium text-white outline-none focus:ring-1 focus:ring-[#99804A]/60"
-        >
-          {options.map((o) => (
-            <option key={o} value={o} className="bg-[#111111]">
-              {o}
-            </option>
-          ))}
-        </select>
-        <LuChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/80" />
-      </span>
-    </label>
+      <Dropdown
+        label={label}
+        value={value}
+        onChange={onChange}
+        options={options.map((o) => ({ value: o, label: o }))}
+        className="h-10 w-full"
+        buttonClassName="bg-white/[0.06] px-3 text-[13px] font-medium focus-visible:ring-[#99804A]/60"
+        chevronClassName="h-4 w-4 text-white/80"
+      />
+    </div>
   );
 }
 

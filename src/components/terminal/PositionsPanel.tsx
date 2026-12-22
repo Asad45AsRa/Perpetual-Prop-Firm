@@ -23,6 +23,7 @@ import {
 import { Checkbox, MarketIcon } from "./ui";
 import { ProtectionEditor, RestingOrderEditor } from "./OrderEditor";
 import { TradingPrefsDialog, useConfirm, useTradingPrefs } from "./TradingPrefs";
+import { ClosePositionDialog } from "./ClosePositionDialog";
 
 type Column = { label: string; className?: string; header?: ReactNode };
 
@@ -323,15 +324,17 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
     return () => clearTimeout(t);
   }, [notice]);
   useEffect(() => setNotice(null), [tab]);
-  const onClose = async (sym: string) => {
+  // Close opens the "how much" popup; the popup sends the size (undefined = the whole position) and shows any error itself.
+  const [closeTarget, setCloseTarget] = useState<ApiPosition | null>(null);
+  const onClose = async (sym: string, size?: string) => {
     if (!liveAccount) return;
     setClosing(sym);
     setNotice(null);
     try {
-      await closePosition(liveAccount.id, sym);
+      await closePosition(liveAccount.id, sym, size);
       data?.refresh();
     } catch (e) {
-      setNotice(errorText(e));
+      throw new Error(errorText(e));
     } finally {
       setClosing(null);
     }
@@ -388,7 +391,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       setNotice(errorText(e));
     }
   };
-  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly ? (current?.symbol ?? null) : null, closing, onClose: (sym) => void onClose(sym), onCloseAll: () => void onCloseAll(), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing }) : tableFor(tab);
+  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly ? (current?.symbol ?? null) : null, closing, onClose: (sym) => setCloseTarget(data.positions.find((p) => p.symbol === sym) ?? null), onCloseAll: () => void onCloseAll(), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing }) : tableFor(tab);
   // The edited row can disappear (filled, cancelled, closed): the editor then closes itself
   const editPos = editing?.kind === "position" ? data?.positions.find((p) => p.symbol === editing.symbol) : undefined;
   const editOrder = editing?.kind === "order" ? data?.orders.find((o) => o.id === editing.id) : undefined;
@@ -412,6 +415,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   return (
     <section aria-label="Positions and history" className={cn("flex flex-col bg-gold-accent/[0.09]", expanded ? "min-h-[880px]" : "min-h-[618px]")}>
       {confirmDialog}
+      <ClosePositionDialog position={closeTarget} onClose={() => setCloseTarget(null)} onConfirm={(size) => onClose(closeTarget!.symbol, size)} />
       <TradingPrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
       <div className="flex h-[45px] shrink-0 items-center border-b border-white/[0.06]">
         <div role="tablist" aria-label="Positions" className="flex h-full min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">

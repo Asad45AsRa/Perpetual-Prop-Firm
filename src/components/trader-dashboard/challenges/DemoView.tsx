@@ -3,10 +3,14 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, ApiError } from "@/lib/api";
 import { ArrowRight } from "lucide-react";
 import { DASH_ASSETS } from "@/components/affiliate-dashboard/data";
 import { Panel, PanelTitle } from "@/components/affiliate-dashboard/Panel";
 import { TRADER_BASE } from "../data";
+import { isActiveAccount, isDemoAccount, useAccounts, type TradingAccount } from "../traderApi";
 import { StepCards } from "./ChallengesView";
 
 const PERKS = ["Virtual $100,000 balance", "Same rules as the real assessment", "Restart any time, for free"];
@@ -25,7 +29,34 @@ const FACTS = [
 
 /** Figma "Demo Account" (frame 1630:1388): step cards, free-demo offer card, how-it-works steps and fact tiles. */
 export function DemoView() {
-  const [started, setStarted] = useState(false);
+  const router = useRouter();
+  const qc = useQueryClient();
+  const { data: accounts } = useAccounts();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The trader's active demo (created earlier or just now): the offer turns into "ready, open the terminal"
+  const demo = accounts?.find((a) => isDemoAccount(a) && isActiveAccount(a));
+  const started = !!demo;
+
+  // The terminal opens on the demo: it remembers the selected account per tab (TradingPrefs useTabState)
+  const openTerminal = (id: string) => {
+    sessionStorage.setItem("perpeye.tab.account", id);
+    router.push("/terminal");
+  };
+
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api<{ account: TradingAccount; created: boolean }>("/trading/demo", { method: "POST" });
+      await qc.invalidateQueries({ queryKey: ["trading", "accounts"] });
+      openTerminal(res.account.id);
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 401 ? "Sign in to start your free demo." : e instanceof Error ? e.message : "Could not start the demo. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="mt-[37px] flex flex-col gap-[16px]">
@@ -48,24 +79,20 @@ export function DemoView() {
             ))}
           </ul>
 
-          {/* TODO(backend): create the demo account, then send the trader to the terminal. */}
           <button
             type="button"
-            onClick={() => setStarted(true)}
-            disabled={started}
+            onClick={() => (demo ? openTerminal(demo.id) : void start())}
+            disabled={busy}
             className="mt-[16px] flex h-[41px] w-full items-center justify-center gap-[8px] bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] text-[14px] text-ink transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-accent disabled:cursor-default disabled:opacity-60"
           >
-            {started ? "Demo account ready" : "Try a free demo account"}
-            {!started && <ArrowRight aria-hidden className="h-[15px] w-[15px]" />}
+            {busy ? "Starting your demo…" : started ? "Open demo in the terminal" : "Try a free demo account"}
+            <ArrowRight aria-hidden className="h-[15px] w-[15px]" />
           </button>
           <p role="status" className="mt-[10px] text-[12px] text-white/40">
-            {started ? (
-              <>
-                Your $100,000 demo account is ready.{" "}
-                <Link href="/terminal" className="text-[#C9B27A] underline underline-offset-2 hover:text-white">
-                  Open the terminal
-                </Link>
-              </>
+            {error ? (
+              <span className="text-[#C71919]">{error}</span>
+            ) : demo ? (
+              <>Your demo account #PE-{demo.id.slice(-4).toUpperCase()} is ready. Demo profits aren&apos;t payable.</>
             ) : (
               <>
                 Demo profits aren&apos;t payable.{" "}

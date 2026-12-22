@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CAPPED_SCROLL, useCapToRows } from "@/lib/useCapToRows";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, Plus } from "lucide-react";
@@ -10,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { formatUsd } from "@/components/affiliate-dashboard/data";
 import { Panel, PanelTitle, tabChip } from "@/components/affiliate-dashboard/Panel";
 import { TRADER_BASE, type AccountStage, type Gauge } from "./data";
-import { isActiveAccount, useAccountRisk, useAccounts, type AccountRisk, type TradingAccount } from "./traderApi";
+import { isActiveAccount, isDemoAccount, useAccountRisk, useAccounts, type AccountRisk, type TradingAccount } from "./traderApi";
 
 const TOTAL_ICONS = {
   allocation: "/images/trader-dashboard/total-allocation.svg",
@@ -22,12 +23,13 @@ const TOTAL_ICONS = {
 const STAGE_CHIP: Record<AccountStage, string> = {
   "Challenge Phase": "border-l-[1.5px] border-[#3B6BE8] bg-[#3B6BE8]/[0.14] text-[#7EA2FF]",
   "Funded Stage": "border-l-[1.5px] border-[#47a847] bg-[#47a847]/[0.12] text-[#47a847]",
-  Breached: "border-l-[1.5px] border-[#E5484D] bg-[#E5484D]/[0.12] text-[#E5484D]",
+  Breached: "border-l-[1.5px] border-[#C71919] bg-[#C71919]/[0.12] text-[#C71919]",
+  Demo: "border-l-[1.5px] border-gold-accent bg-gold-accent/[0.15] text-[#C9B27A]",
 };
 
 /** Small progress ring with the % inside; red once a drawdown limit is fully used. */
 // Figma rule colours: daily = blue, max = red, target = green.
-const RING_COLOR: Record<string, string> = { "Daily DD": "#3B6BE8", "Max DD": "#E5484D", "Profit Target": "#47a847" };
+const RING_COLOR: Record<string, string> = { "Daily DD": "#3B6BE8", "Max DD": "#C71919", "Profit Target": "#47a847" };
 
 function Ring({ gauge }: { gauge: Gauge }) {
   const r = 20;
@@ -53,7 +55,7 @@ function Ring({ gauge }: { gauge: Gauge }) {
 
 const stageOf = (a: TradingAccount): AccountStage =>
   // A breached funded account is stored as DISABLED (a breached challenge as BREACHED)
-  ["BREACHED", "DISABLED", "CLOSURE_PENDING"].includes(a.status) ? "Breached" : a.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase";
+  ["BREACHED", "DISABLED", "CLOSURE_PENDING"].includes(a.status) ? "Breached" : isDemoAccount(a) ? "Demo" : a.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase";
 
 const usd = (n: number) => formatUsd(Math.round(n));
 const sizeLabel = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}K` : usd(n));
@@ -103,16 +105,21 @@ export function SubAccounts() {
   const { data: accounts = [], isLoading, isError } = useAccounts();
   const active = accounts.filter(isActiveAccount);
   const funded = active.filter((a) => a.stage === "FUNDED");
+  // Demo accounts are listed but their virtual balance is not counted in the money totals
+  const demos = active.filter(isDemoAccount);
+  const real = active.filter((a) => !isDemoAccount(a));
   const shown = accounts.filter((a) => isActiveAccount(a) === (tab === "Active"));
+  // Three rows in view, the rest scroll (rows can wrap on small screens, so the cap is measured)
+  const list = useCapToRows<HTMLUListElement>(3, shown.length);
 
   // Same queries as the rows (shared cache): today's PnL = equity - day-start balance, summed.
   const risks = useQueries({
-    queries: active.map((a) => ({ queryKey: ["trading", "risk", a.id], queryFn: () => api<AccountRisk>(`/trading/accounts/${a.id}/risk`), refetchInterval: 15_000 })),
+    queries: real.map((a) => ({ queryKey: ["trading", "risk", a.id], queryFn: () => api<AccountRisk>(`/trading/accounts/${a.id}/risk`), refetchInterval: 15_000 })),
   });
   const dailyPnl = risks.reduce((s, r) => s + (r.data ? Number(r.data.equity) - Number(r.data.dailyLoss.dayStartBalance) : 0), 0);
   const sum = (list: TradingAccount[]) => list.reduce((s, a) => s + Number(a.startingBalance), 0);
   const totals = [
-    { label: "Allocation", value: usd(sum(active)), icon: "allocation" },
+    { label: "Allocation", value: usd(sum(real)), icon: "allocation" },
     { label: "Funded", value: usd(sum(funded)), icon: "funded" },
     { label: "Daily PnL", value: usd(dailyPnl), icon: "daily" },
     // shortcut: the funding cap is a product rule the backend doesn't expose yet.
@@ -125,7 +132,7 @@ export function SubAccounts() {
         <div>
           <PanelTitle>Sub Accounts</PanelTitle>
           <p className="mt-[2px] text-[12px] leading-[1.3] text-white/50">
-            {active.length} Active · {funded.length} Funded · {active.length - funded.length} Evaluation
+            {active.length} Active · {funded.length} Funded · {real.length - funded.length} Evaluation{demos.length > 0 && ` · ${demos.length} Demo`}
           </p>
         </div>
         <div role="tablist" aria-label="Account status" className="flex gap-[9px]">
@@ -152,7 +159,7 @@ export function SubAccounts() {
         })}
       </dl>
 
-      <ul className="mt-[12px] flex flex-col gap-[8px]">
+      <ul ref={list.ref} style={list.style} className={cn("mt-[12px] flex flex-col gap-[8px]", list.scrolls && CAPPED_SCROLL)}>
         {shown.map((a) => (
           <AccountRow key={a.id} a={a} />
         ))}

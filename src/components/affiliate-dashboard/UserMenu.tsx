@@ -18,7 +18,8 @@ type MenuUser = { name: string; avatar: string; subtitle: string };
  * Topbar avatar button + account dropdown (header, My Profile, Copy referral link).
  * The trader dashboard passes the signed-in `user` and `onSignOut`; the affiliate dashboard still uses its mock user.
  */
-export function UserMenu({ user, onSignOut }: { user?: MenuUser; onSignOut?: () => void } = {}) {
+/** profileHref: where "My Profile" goes (affiliate profile by default; the trader dashboard passes its Settings page). */
+export function UserMenu({ user, onSignOut, profileHref = AFFILIATE_PROFILE }: { user?: MenuUser; onSignOut?: () => void; profileHref?: string } = {}) {
   const shown = user ?? { name: currentUser.name, avatar: currentUser.avatar, subtitle: currentUser.levelLabel };
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -119,7 +120,7 @@ export function UserMenu({ user, onSignOut }: { user?: MenuUser; onSignOut?: () 
           </div>
         </div>
 
-        <Link href={AFFILIATE_PROFILE} role="menuitem" onClick={() => setOpen(false)} className={item}>
+        <Link href={profileHref} role="menuitem" onClick={() => setOpen(false)} className={item}>
           <User aria-hidden className="h-[15px] w-[15px]" />
           My Profile
         </Link>

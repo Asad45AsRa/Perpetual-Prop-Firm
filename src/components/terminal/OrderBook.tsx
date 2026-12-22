@@ -1,13 +1,58 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fmtNum, fmtPrice, type Market } from "./data";
+import { fmtNum, fmtPrice, shortSym, type Market } from "./data";
 import { useBookAndTrades, type LiveLevel } from "./marketData";
 import { PanelTabs, Segmented } from "./ui";
 import { useTradingPrefs } from "./TradingPrefs";
 
 const TABS = ["Order Book", "Trades"] as const;
+
+/** Price grouping as a small popup: the current step on the button, the steps in a list under it. */
+function GroupPicker({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`Price grouping: ${value}`}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-[32px] min-w-[78px] items-center justify-between gap-[6px] bg-gold-accent/10 px-[10px] text-[12px] text-white hover:bg-gold-accent/15"
+      >
+        {value}
+        <ChevronDown aria-hidden className={cn("h-[12px] w-[12px] text-white/60 transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
+          <ul role="listbox" aria-label="Price grouping" onKeyDown={(e) => e.key === "Escape" && setOpen(false)} className="absolute left-0 top-[36px] z-30 min-w-full border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+            {options.map((o) => (
+              <li key={o}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={o === value}
+                  autoFocus={o === value}
+                  onClick={() => {
+                    onChange(o);
+                    setOpen(false);
+                  }}
+                  className={cn("w-full px-[12px] py-[7px] text-left text-[12px] hover:bg-gold-accent/10", o === value ? "text-gold-accent" : "text-white/80")}
+                >
+                  {o}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
 const DEPTH = 7;
 type Unit = "base" | "USD";
 type Row = { price: number; size: number; total: number };
@@ -55,7 +100,8 @@ const timeOf = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12
  */
 export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice?: (price: number, size: number) => void }) {
   const [prefs] = useTradingPrefs();
-  const units = [market.symbol, "USD"];
+  const base = shortSym(market.symbol);
+  const units = [base, "USD"];
   // Grouping steps are defined by the backend per market (they arrive with the markets list).
   const groups = ["Exact", ...(market.bookGroups ?? [])];
   const [tab, setTab] = useState<(typeof TABS)[number]>("Order Book");
@@ -86,14 +132,14 @@ export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice
       {tab === "Order Book" ? (
         <>
           <div className="flex items-center justify-between gap-[6px] px-[14px] pt-[15px]">
-            <Segmented options={groups} value={group} onChange={setGroup} label="Price grouping" className="gap-[2px] p-[5px]" itemClassName="px-[7px]" />
-            <Segmented options={units} value={unit === "base" ? market.symbol : "USD"} onChange={(u) => setUnit(u === "USD" ? "USD" : "base")} label="Size unit" className="gap-[2px] p-[5px]" itemClassName="px-[7px]" />
+            <GroupPicker options={groups} value={group} onChange={setGroup} />
+            <Segmented options={units} value={unit === "base" ? base : "USD"} onChange={(u) => setUnit(u === "USD" ? "USD" : "base")} label="Size unit" className="gap-[2px] p-[5px]" itemClassName="px-[7px]" />
           </div>
 
           <div className={cn(GRID, "mt-[14px] px-[16px] text-[10px] leading-none text-white/50")}>
             <span>Price</span>
-            <span className="text-center">Size ({unit === "base" ? market.symbol : "USD"})</span>
-            <span className="text-right">Total ({unit === "base" ? market.symbol : "USD"})</span>
+            <span className="text-center">Size ({unit === "base" ? base : "USD"})</span>
+            <span className="text-right">Total ({unit === "base" ? base : "USD"})</span>
           </div>
 
           {!live && <p className="px-[16px] py-[60px] text-center text-[12px] text-white/40">Loading order book from the backend…</p>}
@@ -128,7 +174,7 @@ export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice
         <>
           <div className={cn(GRID, "px-[16px] pt-[18px] text-[10px] leading-none text-white/50")}>
             <span>Price (USD)</span>
-            <span>Size ({market.symbol})</span>
+            <span>Size ({base})</span>
             <span className="text-right">Time</span>
           </div>
           {tradeRows.length === 0 && <p className="px-[16px] py-[40px] text-center text-[12px] text-white/40">Waiting for trades from the backend…</p>}

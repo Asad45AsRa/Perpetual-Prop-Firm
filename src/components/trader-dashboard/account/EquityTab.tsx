@@ -133,7 +133,7 @@ function BalanceChart({ series, state }: { series?: SeriesPoint[]; state?: "load
               ))}
             </div>
             {state === "loading" && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-white/50">Loading balance…</p>}
-            {state === "error" && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-[#FF8A8A]">Balance history could not be loaded.</p>}
+            {state === "error" && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-[#C71919]">Balance history could not be loaded.</p>}
           </div>
           <div aria-hidden className="relative mt-[10px] h-[14px]">
             {pts.map((p, i) =>
@@ -246,13 +246,13 @@ function RiskRules({ accountName, risk, equity = null }: { accountName: string; 
         label="Daily Drawdown"
         pct={r.daily.pct}
         color={BLUE}
-        lines={[{ text: r.daily.today }, { text: r.daily.left, className: r.daily.leftDanger ? "text-[#FF8A8A]" : "text-[#5B86F5]" }]}
+        lines={[{ text: r.daily.today }, { text: r.daily.left, className: r.daily.leftDanger ? "text-[#C71919]" : "text-[#5B86F5]" }]}
       />
       <div className="flex items-center justify-between bg-ink/60 px-[16px] py-[10px] text-[12px]">
         <span className="text-white/40">Start of the day balance</span>
         <span className="text-[14px] text-white">{usd(r.startOfDayBalance).replace(".00", "")}</span>
       </div>
-      <RuleRow label="Max Drawdown" pct={r.max.pct} color={RED} lines={[{ text: r.max.total }, { text: r.max.left, className: r.max.leftDanger ? "text-[#FF8A8A]" : "text-[#C71919]" }]} />
+      <RuleRow label="Max Drawdown" pct={r.max.pct} color={RED} lines={[{ text: r.max.total }, { text: r.max.left, className: r.max.leftDanger ? "text-[#C71919]" : "text-[#C71919]" }]} />
       <div className="mx-[16px] border-t-[0.7px] border-white/[0.06]" />
       <RuleRow
         label="Profit Target"
@@ -260,7 +260,7 @@ function RiskRules({ accountName, risk, equity = null }: { accountName: string; 
         color={GREEN}
         lines={[
           // A negative closed net is a loss colour, never green
-          { text: r.target.reached, className: r.target.reachedNegative ? "text-[#FF8A8A]" : "text-[#47a847]" },
+          { text: r.target.reached, className: r.target.reachedNegative ? "text-[#C71919]" : "text-[#47a847]" },
           { text: r.target.toGo, className: "text-white" },
           ...(r.target.projected ? [{ text: r.target.projected }] : []),
         ]}
@@ -436,13 +436,13 @@ function Calendar({ pnlByDay = calendarPnl, start = CALENDAR_START, today = CALE
                         )}
                       >
                         <span className="block text-[10px] leading-none text-white/60">{String(d).padStart(2, "0")}</span>
-                        {pnl !== undefined && <span className={cn("mt-[16px] block text-[11px] leading-none", pnl >= 0 ? "text-[#7BD77B]" : "text-[#FF8A8A]")}>{fmt(pnl)}</span>}
+                        {pnl !== undefined && <span className={cn("mt-[16px] block text-[11px] leading-none", pnl >= 0 ? "text-[#7BD77B]" : "text-[#C71919]")}>{fmt(pnl)}</span>}
                       </td>
                     );
                   })}
                   <td className="h-[64px] border-[0.7px] border-gold-accent/20 bg-gold-accent/[0.08] p-[6px] align-top">
                     <span className="block text-[10px] leading-none text-[#C9B27A]">Week {w + 1}</span>
-                    {traded && <span className={cn("mt-[16px] block text-[11px] leading-none", total >= 0 ? "text-[#7BD77B]" : "text-[#FF8A8A]")}>{fmt(total)}</span>}
+                    {traded && <span className={cn("mt-[16px] block text-[11px] leading-none", total >= 0 ? "text-[#7BD77B]" : "text-[#C71919]")}>{fmt(total)}</span>}
                   </td>
                 </tr>
               );

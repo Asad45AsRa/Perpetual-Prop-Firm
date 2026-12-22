@@ -40,6 +40,7 @@ export function SignedInUserMenu() {
     <UserMenu
       user={{ name: displayName(me.user), avatar: me.user.avatar ?? DEFAULT_AVATAR, subtitle: me.user.email }}
       onSignOut={() => signOut()}
+      profileHref={`${TRADER_BASE}/settings`}
     />
   );
 }

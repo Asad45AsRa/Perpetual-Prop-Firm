@@ -51,15 +51,18 @@ export function toSubAccount(m: ApiAccount, overview: ApiOverview | null): SubAc
   const status = overview?.status ?? m.status;
   const breached = status === "BREACHED" || status === "DISABLED";
   const start = n(m.startingBalance);
+  const demo = m.plan?.productKey === "DEMO";
   return {
     id: m.id,
-    name: `Account #PE-${m.id.slice(-4).toUpperCase()}`,
+    name: `${demo ? "Demo" : "Account"} #PE-${m.id.slice(-4).toUpperCase()}`,
     size: compact(start),
     details: `${compact(start)} · ${m.plan?.name ?? m.stage}`,
     status: breached ? "Breached" : status === "PASSED" ? "Passed" : "Active",
-    stage: breached ? "Breached" : m.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase",
+    stage: breached ? "Breached" : demo ? "Demo" : m.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase",
     active: status === "ACTIVE" || status === "PASSED",
     gauges: [],
+    demo,
+    instant: m.plan?.productKey ? m.plan.productKey === "INSTANT" : m.plan?.name === "Instant",
   };
 }
 

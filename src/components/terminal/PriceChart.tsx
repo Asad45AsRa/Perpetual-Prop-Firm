@@ -501,7 +501,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
             </>
           ) : (
             <>
-              <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-trade-long" /> Live
+              <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-trade-long" /> Connected
             </>
           )}
         </span>

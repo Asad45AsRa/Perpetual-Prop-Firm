@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { durationParts, moneyParts, statText, usePublicStats } from "@/lib/publicStats";
 import { NumberedPager, StatusChip, tabChip } from "@/components/affiliate-dashboard/Panel";
 import { errorText } from "@/components/terminal/tradingApi";
@@ -138,21 +139,16 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
       ) : (
       <form noValidate onSubmit={(e) => void submit(e)} className="grid grid-cols-[80px_1fr] items-center gap-x-[12px] gap-y-[10px] text-[12px]">
         <label htmlFor="payout-account" className="text-white/50">Account</label>
-        <span className="relative">
-          <select
-            id="payout-account"
-            value={acct?.id ?? ""}
-            onChange={(e) => setAccount(e.target.value)}
-            className={cn(field, "w-full appearance-none pr-[34px] outline-none focus:border-gold-accent [&>option]:bg-ink")}
-          >
-            {funded.map((a) => (
-              <option key={a.id} value={a.id}>
-                {accountName(a)} · {compactSize(Number(a.startingBalance))} · {a.plan.name}
-              </option>
-            ))}
-          </select>
-          <ChevronDown aria-hidden className="pointer-events-none absolute right-[12px] top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-white/60" />
-        </span>
+        <Dropdown
+          id="payout-account"
+          label="Account"
+          value={acct?.id ?? ""}
+          onChange={setAccount}
+          options={funded.map((a) => ({ value: a.id, label: `${accountName(a)} · ${compactSize(Number(a.startingBalance))} · ${a.plan.name}` }))}
+          className="min-h-[34px] w-full"
+          buttonClassName={cn(field, "w-full pr-[12px] hover:border-gold-accent/50")}
+          chevronClassName="h-[14px] w-[14px]"
+        />
 
         <span className="text-white/50">Available</span>
         <span className="flex flex-wrap items-center gap-[10px]">
@@ -161,21 +157,16 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
         </span>
 
         <label htmlFor="payout-network" className="text-white/50">Network</label>
-        <span className="relative">
-          <select
-            id="payout-network"
-            value={net}
-            onChange={(e) => setNetwork(e.target.value)}
-            className={cn(field, "w-full appearance-none pr-[34px] outline-none focus:border-gold-accent [&>option]:bg-ink")}
-          >
-            {networks.map((n) => (
-              <option key={n} value={n}>
-                {NETWORK_LABEL[n] ?? n}
-              </option>
-            ))}
-          </select>
-          <ChevronDown aria-hidden className="pointer-events-none absolute right-[12px] top-1/2 h-[14px] w-[14px] -translate-y-1/2 text-white/60" />
-        </span>
+        <Dropdown
+          id="payout-network"
+          label="Network"
+          value={net}
+          onChange={setNetwork}
+          options={networks.map((n) => ({ value: n, label: NETWORK_LABEL[n] ?? n }))}
+          className="min-h-[34px] w-full"
+          buttonClassName={cn(field, "w-full pr-[12px] hover:border-gold-accent/50")}
+          chevronClassName="h-[14px] w-[14px]"
+        />
 
         <label htmlFor="payout-address" className="text-white/50">Address</label>
         <input
@@ -217,7 +208,7 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
 
         <div className="col-span-2 mt-[6px]">
           {error && (
-            <p id="payout-error" role="alert" className="mb-[8px] text-[11px] text-[#E5484D]">
+            <p id="payout-error" role="alert" className="mb-[8px] text-[11px] text-[#C71919]">
               {error}
             </p>
           )}

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowDownLeft, ArrowDownRight, ArrowUpRight, ChevronDown, ChevronUp, Info, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fmtNum, fmtPrice, fmtUsd, type Market, type TerminalAccount } from "./data";
+import { Dropdown } from "@/components/ui/Dropdown";
+import { fmtNum, fmtPrice, fmtUsd, shortSym, type Market, type TerminalAccount } from "./data";
 import { LeverageDialog } from "./LeverageDialog";
 import { ApiError } from "@/lib/api";
 import { LIMIT_EXPIRIES, decimalsOf, errorText, floorToStep, isLive, placeOrder, useMarketRules, useOrderPreview, type Bracket, type BracketLeg, type LimitExpiry, type LiveAccount, type PreviewBody } from "./tradingApi";
@@ -11,7 +12,10 @@ import { Checkbox, Segmented } from "./ui";
 import { TradingPrefsDialog, useConfirm, useMask, useTradingPrefs } from "./TradingPrefs";
 
 const PCTS = ["25%", "50%", "75%", "100%", "Max"] as const;
-type Tab = "Market" | "Limit";
+type Tab = "Market" | "Limit" | "Stop";
+/** Kinds under the Stop tab dropdown (Figma: Market | Limit | Stop ▾). */
+const STOP_KINDS = ["Stop Market", "Stop Limit"] as const;
+type StopKind = (typeof STOP_KINDS)[number];
 type Side = "long" | "short";
 type Unit = "base" | "USD";
 
@@ -30,19 +34,15 @@ const Row = ({ label, children }: { label: string; children: ReactNode }) => (
 /** Small gold-tinted select (Figma "Limit ▾" / "USDC ▾" chips). */
 function MiniSelect<T extends string>({ value, options, onChange, label, className }: { value: T; options: readonly T[]; onChange: (v: T) => void; label: string; className?: string }) {
   return (
-    <span className={cn("relative inline-flex items-center", className)}>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-        aria-label={label}
-        className="h-full cursor-pointer appearance-none bg-transparent pl-[7px] pr-[20px] text-[12px] text-white outline-none [&>option]:bg-[#1f1c16]"
-      >
-        {options.map((o) => (
-          <option key={o}>{o}</option>
-        ))}
-      </select>
-      <ChevronDown aria-hidden className="pointer-events-none absolute right-[5px] h-[11px] w-[11px] text-white" />
-    </span>
+    <Dropdown
+      value={value}
+      options={options.map((o) => ({ value: o, label: o }))}
+      onChange={onChange}
+      label={label}
+      className={className}
+      buttonClassName="pl-[7px] pr-[5px] text-[12px]"
+      chevronClassName="h-[11px] w-[11px] text-white"
+    />
   );
 }
 
@@ -160,6 +160,9 @@ export function OrderForm({
   pickedPrice?: { price: number; n: number; symbol: string; size?: number } | null;
 }) {
   const [tab, setTab] = useState<Tab>("Market");
+  const [kind, setKind] = useState<StopKind>("Stop Market");
+  const [kindMenu, setKindMenu] = useState(false);
+  const [triggerText, setTriggerText] = useState("");
   // Default leverage 10x, capped by the market / plan maximum below (the pick must not read the placeholder market, whose maximum is 1 until prices load).
   const [levPick, setLevPick] = useState<number>(10);
   const [planCap, setPlanCap] = useState<number | null>(null);
@@ -190,9 +193,11 @@ export function OrderForm({
 
   const sym = market.symbol;
   const units = [sym, "USDC"];
-  const needsLimit = tab === "Limit";
-  const orderType = needsLimit ? "LIMIT" : "MARKET";
-  const price = needsLimit && Number(limitText) > 0 ? Number(limitText) : market.markPrice;
+  const plain = tab === "Limit";
+  const needsLimit = plain || (tab === "Stop" && kind === "Stop Limit");
+  const needsTrigger = tab === "Stop";
+  const orderType = tab === "Market" ? "MARKET" : plain ? "LIMIT" : kind === "Stop Limit" ? "STOP_LIMIT" : "STOP_MARKET";
+  const price = needsLimit && Number(limitText) > 0 ? Number(limitText) : needsTrigger && Number(triggerText) > 0 ? Number(triggerText) : market.markPrice;
   // Highest leverage this account may use here: the lower of the market maximum and the plan maximum (the server tells the plan maximum).
   const levCap = Math.min(market.maxLeverage, planCap ?? Infinity);
   const leverage = Math.max(1, Math.min(levPick, levCap));
@@ -203,8 +208,8 @@ export function OrderForm({
 
   // Server preview of the ticket (real fee, margin, maximum size, the first rule that would refuse the order).
   // With no size typed yet, a minimum-value probe is sent: the limits it reports do not depend on the size.
-  const entryReady = !needsLimit || Number(limitText) > 0;
-  const prices = { limitPrice: needsLimit ? limitText : undefined };
+  const entryReady = (!needsLimit || Number(limitText) > 0) && (!needsTrigger || Number(triggerText) > 0);
+  const prices = { limitPrice: needsLimit ? limitText : undefined, triggerPrice: needsTrigger ? triggerText : undefined };
   // TP / SL go WITH the entry (validated together: an invalid setup refuses the whole order), armed once the entry fills.
   // They can only be attached to an order that opens a position; an open position gets its TP / SL in the Positions panel.
   const bracketAllowed = !reduceOnly && oppositeHeld === 0;
@@ -214,7 +219,7 @@ export function OrderForm({
   const previewBody: PreviewBody | null =
     live && rules && entryReady
       ? sizeBase > 0
-        ? { symbol: sym, side: side === "long" ? "BUY" : "SELL", type: orderType, size: floorToStep(sizeBase, rules.sizeStep), leverage, ...prices, reduceOnly, postOnly: tab === "Limit" && postOnly, bracket }
+        ? { symbol: sym, side: side === "long" ? "BUY" : "SELL", type: orderType, size: floorToStep(sizeBase, rules.sizeStep), leverage, ...prices, reduceOnly, postOnly: plain && postOnly, bracket }
         : { symbol: sym, side: side === "long" ? "BUY" : "SELL", type: orderType, notionalUsd: String(Math.max(rules.minNotionalUsd, 10)), leverage, ...prices, reduceOnly: false }
       : null;
   const preview = useOrderPreview(live?.id ?? null, previewBody, previewNonce);
@@ -226,7 +231,7 @@ export function OrderForm({
   // Capacity: the server maximum for a NEW entry (margin, exposure cap, position cap, liquidity guard), plus what the opposite position closes.
   // The nested capacity is the ACTIONABLE one (0 on a breached / locked / unverified account); the legacy maxNotionalUsd is theoretical.
   // It is kept between previews; until the server reports one (first load, paused feed) the local margin estimate sizes the ticket.
-  const capKey = `${live?.id}|${sym}|${side}|${leverage}|${orderType}|${limitText}`;
+  const capKey = `${live?.id}|${sym}|${side}|${leverage}|${orderType}|${limitText}|${triggerText}`;
   const [serverCap, setServerCap] = useState<{ key: string; qty: number; usd: number; version?: number; maxQty: string } | null>(null);
   useEffect(() => {
     if (preview?.capacity) setServerCap({ key: capKey, qty: Number(preview.capacity.maxQty), usd: Number(preview.capacity.maxNotionalUsd), version: preview.accountVersion, maxQty: preview.capacity.maxQty });
@@ -285,7 +290,7 @@ export function OrderForm({
     const exits = tpsl ? [tp.value && "TP", sl.value && "SL"].filter(Boolean).join(" + ") : "";
     if (!live) {
       // Demo account (nobody signed in / backend unreachable): nothing is sent.
-      setPlaced(`${side === "long" ? "Buy" : "Sell"} ${fmtNum(sizeBase, digits)} ${sym} ${tab === "Limit" ? `limit @ ${fmtPrice(price)}` : "at market"}${exits ? ` with ${exits}` : ""} (demo, not sent)`);
+      setPlaced(`${side === "long" ? "Buy" : "Sell"} ${fmtNum(sizeBase, digits)} ${sym} ${tab === "Market" ? "at market" : plain ? `limit @ ${fmtPrice(price)}` : `${kind.toLowerCase()}, trigger ${fmtPrice(Number(triggerText))}`}${exits ? ` with ${exits}` : ""} (demo, not sent)`);
       applyPct(0);
       return;
     }
@@ -301,8 +306,8 @@ export function OrderForm({
         ...prices,
         leverage,
         reduceOnly,
-        postOnly: tab === "Limit" && postOnly ? true : undefined,
-        expiry: tab === "Limit" ? expiry : undefined,
+        postOnly: plain && postOnly ? true : undefined,
+        expiry: plain ? expiry : undefined,
         bracket,
         // A size taken from a capacity share is confirmed against that capacity: the server refuses instead of resizing it
         ...(preset && cap ? { expectedMaxQty: cap.maxQty, expectedAccountVersion: cap.version } : {}),
@@ -312,7 +317,9 @@ export function OrderForm({
         ? "This order was already submitted."
         : filled
           ? `${side === "long" ? "Bought" : "Sold"} ${size} ${sym} at ${fmtPrice(Number(res.fills[0].price))}`
-          : `Limit order placed: ${side === "long" ? "buy" : "sell"} ${size} ${sym} @ ${fmtPrice(Number(limitText))}`;
+          : needsTrigger
+            ? `${kind} placed: ${side === "long" ? "buy" : "sell"} ${size} ${sym}, trigger ${fmtPrice(Number(triggerText))}`
+            : `Limit order placed: ${side === "long" ? "buy" : "sell"} ${size} ${sym} @ ${fmtPrice(Number(limitText))}`;
       if (bracket) {
         const what = [bracket.takeProfit && `TP ${bracket.takeProfit.type === "LIMIT" ? "limit" : "market"}`, bracket.stopLoss && `SL ${bracket.stopLoss.type === "LIMIT" ? "limit" : "market"}`].filter(Boolean).join(" + ");
         msg += filled ? `, ${what} armed` : `. ${what} will arm when the entry fills`;
@@ -332,7 +339,7 @@ export function OrderForm({
   // Preference "Confirm new orders": review side, size, price and protection first
   const confirmThenSubmit = async () => {
     if (!canSubmit) return;
-    const what = tab === "Market" ? "Market" : `Limit @ ${fmtPrice(Number(limitText))}`;
+    const what = tab === "Market" ? "Market" : plain ? `Limit @ ${fmtPrice(Number(limitText))}` : `${kind}, trigger ${fmtPrice(Number(triggerText))}${needsLimit ? `, limit ${fmtPrice(Number(limitText))}` : ""}`;
     const ok = await ask(
       {
         title: `${side === "long" ? "Buy / Long" : "Sell / Short"} ${sym}`,
@@ -369,13 +376,13 @@ export function OrderForm({
     if (ok) await submit();
   };
 
-  // Order book click -> limit price; a Market ticket switches to Limit.
+  // Order book click -> limit price. A Stop Limit ticket takes it as its limit; Market / Stop Market switch to Limit.
   // Only clicks made after this form mounted count (it remounts on a market / account switch).
   const handledPick = useRef(pickedPrice?.n ?? 0);
   useEffect(() => {
     if (!pickedPrice || pickedPrice.n === handledPick.current || pickedPrice.symbol !== sym) return;
     handledPick.current = pickedPrice.n;
-    setTab("Limit");
+    if (!(tab === "Stop" && kind === "Stop Limit")) setTab("Limit");
     setLimitText(String(pickedPrice.price));
     // Preference "Use size when clicking the book": the row quantity becomes the order size
     if (prefs.bookSize && pickedPrice.size) {
@@ -397,20 +404,48 @@ export function OrderForm({
 
   return (
     <section aria-label="Place order" className="flex flex-col bg-gold-accent/[0.09] pb-[20px]">
-      {/* Order type tabs across the top of the panel (Figma: Market | Limit) */}
-      <div role="tablist" aria-label="Order type" className="grid grid-cols-2">
-        {(["Market", "Limit"] as const).map((t) => (
+      {/* Order type tabs across the top of the panel (Figma: Market | Limit | Stop ▾); the Stop tab opens Stop Market / Stop Limit */}
+      <div role="tablist" aria-label="Order type" className="relative grid grid-cols-3">
+        {(["Market", "Limit", "Stop"] as const).map((t) => (
           <button
             key={t}
             type="button"
             role="tab"
             aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={cn("h-[42px] text-[13px] transition-colors", tab === t ? "bg-gold-accent/15 text-gold-accent" : "border-b border-gold-accent/40 text-white/60 hover:text-white")}
+            {...(t === "Stop" ? { "aria-haspopup": "menu" as const, "aria-expanded": kindMenu } : {})}
+            onClick={() => {
+              setTab(t);
+              setKindMenu(t === "Stop" ? !kindMenu : false);
+            }}
+            className={cn("flex h-[42px] items-center justify-center gap-[4px] border-b text-[13px] transition-colors", tab === t ? "border-gold-accent bg-gold-accent/[0.06] text-gold-accent" : "border-white/[0.08] text-white/60 hover:text-white")}
           >
             {t}
+            {t === "Stop" && <ChevronDown aria-hidden className="h-[12px] w-[12px]" />}
           </button>
         ))}
+        {kindMenu && (
+          <>
+            <div aria-hidden className="fixed inset-0 z-20" onClick={() => setKindMenu(false)} />
+            <div role="menu" aria-label="Stop order kind" onKeyDown={(e) => e.key === "Escape" && setKindMenu(false)} className="absolute right-0 top-[42px] z-30 flex w-1/2 flex-col border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+              {STOP_KINDS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={kind === k}
+                  autoFocus={kind === k}
+                  onClick={() => {
+                    setKind(k);
+                    setKindMenu(false);
+                  }}
+                  className={cn("px-[14px] py-[8px] text-left text-[13px] hover:bg-gold-accent/10", kind === k ? "text-gold-accent" : "text-white/80")}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
       <div className="flex flex-col gap-[14px] px-[16px] pt-[16px]">
         {/* Margin type + leverage; settings icon sits on the label row (Figma) */}
@@ -458,6 +493,25 @@ export function OrderForm({
           <Row label="Position">{heldHere ? `${heldHere.side === "LONG" ? "" : "-"}${fmtNum(Number(heldHere.size), digits)} ${sym}` : "—"}</Row>
         </div>
 
+        {needsTrigger && (
+          <div>
+            <label htmlFor="trigger-price" className="text-[12px] text-white/50">
+              Trigger Price <span className="text-white/30">· {kind}</span>
+            </label>
+            <div className={cn(field, "mt-[12px]")}>
+              <input id="trigger-price" inputMode="decimal" value={triggerText} onChange={(e) => decimal.test(e.target.value) && setTriggerText(e.target.value)} placeholder="0" className={input} />
+              <button type="button" onClick={() => setTriggerText(String(+market.markPrice.toFixed(market.markPrice < 10 ? 4 : 1)))} className="text-[12px] text-gold-accent">
+                Mark
+              </button>
+              <span className="bg-gold-accent/15 px-[8px] py-[5px] text-[12px] text-white">USDC</span>
+            </div>
+            <p className="mt-[6px] flex gap-[5px] text-[10px] leading-[1.3] text-white/50">
+              <Info aria-hidden className="mt-[1px] h-[12px] w-[12px] shrink-0" />
+              No margin is reserved while the stop waits. When it triggers, your capacity is checked again, so it can be rejected then if margin or risk room is short.
+            </p>
+          </div>
+        )}
+
         {needsLimit && (
           <div>
             <label htmlFor="limit-price" className="text-[12px] text-white/50">
@@ -470,7 +524,7 @@ export function OrderForm({
               </button>
               <span className="bg-gold-accent/15 px-[8px] py-[5px] text-[12px] text-white">USDC</span>
             </div>
-            {tab === "Limit" && (
+            {plain && (
             <div className="mt-[12px] flex items-center justify-between gap-[8px]">
               <Checkbox checked={postOnly} onChange={setPostOnly} label="Post only" />
               <span className="flex items-center gap-[8px] text-[12px] text-white/50">
@@ -496,7 +550,7 @@ export function OrderForm({
                 const on = (u === "USDC") === (unit === "USD");
                 return (
                   <button key={u} type="button" role="radio" aria-checked={on} onClick={() => onUnit(u)} className={cn("h-[28px] px-[9px] text-[12px]", on ? "bg-gold-accent/20 text-white" : "text-white/50 hover:text-white/80")}>
-                    {u === "USDC" ? "USD" : u}
+                    {u === "USDC" ? "USD" : shortSym(u)}
                   </button>
                 );
               })}
@@ -574,7 +628,7 @@ export function OrderForm({
             canSubmit ? (side === "long" ? "bg-trade-long text-white hover:bg-trade-long/90" : "bg-trade-short text-white hover:bg-trade-short/90") : "cursor-not-allowed bg-[rgba(73,73,73,0.15)] text-[#434343]",
           )}
         >
-          {busy ? "Placing order…" : `${side === "long" ? "Buy" : "Sell"} ${sym}`}
+          {busy ? "Placing order…" : `${side === "long" ? "Buy" : "Sell"} ${shortSym(sym)}`}
           <span className={cn("flex h-[31px] w-[31px] items-center justify-center", canSubmit ? "bg-black/20 text-white" : "bg-[#434343] text-white/40")}>
             {side === "long" ? <ArrowUpRight aria-hidden className="h-[13px] w-[13px]" /> : <ArrowDownLeft aria-hidden className="h-[13px] w-[13px] -scale-x-100" />}
           </span>

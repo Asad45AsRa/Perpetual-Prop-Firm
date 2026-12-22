@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Monitor } from "lucide-react";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { CAPPED_SCROLL, useCapToRows } from "@/lib/useCapToRows";
 import { useSignOut } from "@/components/trader-dashboard/traderApi";
 import { ConfirmActions, Modal } from "../Modal";
 import { StatusChip } from "../Panel";
@@ -21,6 +23,8 @@ export function ActiveDevices() {
   const signOut = useSignOut();
   // Signed-in devices of this account (GET /auth/sessions), most recent first.
   const { data: sessions = [], isLoading } = useQuery({ queryKey: ["sessions"], queryFn: () => api<Session[]>("/auth/sessions") });
+  // Three devices in view, the rest scroll
+  const list = useCapToRows<HTMLUListElement>(3, sessions.length);
 
   // Both end this browser's session too, so they go back to sign-in.
   const confirm = () => signOut(dialog === "all" ? "/auth/logout-all" : "/auth/logout");
@@ -45,7 +49,7 @@ export function ActiveDevices() {
         </button>
       </div>
 
-      <ul className="mt-[16px] flex flex-col gap-[10px]">
+      <ul ref={list.ref} style={list.style} aria-label="Signed-in devices" className={cn("mt-[16px] flex flex-col gap-[10px]", list.scrolls && CAPPED_SCROLL)}>
         {sessions.map((d) => (
           <li key={d.id} className="flex items-center gap-[12px]">
             <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center border-[0.57px] border-white/[0.06] bg-white/[0.06]">

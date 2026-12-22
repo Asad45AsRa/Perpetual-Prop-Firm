@@ -13,6 +13,7 @@ const STAGE_CHIP: Record<SubAccount["stage"], string> = {
   "Challenge Phase": "border-l-[1.5px] border-[#3B6BE8] bg-[#3B6BE8]/[0.18] text-white",
   "Funded Stage": "border-l-[1.5px] border-[#47a847] bg-[#47a847]/[0.15] text-[#47a847]",
   Breached: "border-l-[1.5px] border-[#C71919] bg-[#C71919]/[0.15] text-[#C71919]",
+  Demo: "border-l-[1.5px] border-gold-accent bg-gold-accent/[0.15] text-[#C9B27A]",
 };
 const STATUS_CHIP: Record<SubAccount["status"], string> = {
   Active: "border-white/30 bg-white/[0.06] text-white/70",
@@ -116,8 +117,10 @@ export function AccountHeader({
   /** Live: the account has a paid / requested payout, so "Payout Request" is reached. */
   paidOut?: boolean;
 }) {
-  // Phase reached: challenge → funded → payout request.
-  const reached = account.stage === "Funded Stage" ? (paidOut ? 2 : 1) : 0;
+  // Phase reached: challenge → funded → payout request. Instant accounts start funded, so their track has no challenge step.
+  const phases = account.instant ? PHASES.slice(1) : PHASES;
+  const reached = account.instant ? (paidOut ? 1 : 0) : account.stage === "Funded Stage" ? (paidOut ? 2 : 1) : 0;
+  const segment = 100 / (phases.length - 1);
   // Challenge: share of the way to Funded = profit-target progress (demo: halfway, as in Figma)
   const toFunded = targetPct === undefined ? 50 : Math.min(100, Math.max(0, targetPct));
 
@@ -145,22 +148,24 @@ export function AccountHeader({
         </div>
       </div>
 
-      {/* Phase track: 3 nodes on a line, gold up to the reached node. */}
+      {/* Phase track: nodes on a line (3, or 2 for Instant), gold up to the reached node. */}
+      {/* A demo never moves to funded or payouts, so it has no phase track */}
+      {!account.demo && (
       <ol aria-label="Account phases" className="relative mt-[26px] flex justify-between">
         <span aria-hidden className="absolute left-[18px] right-[18px] top-[17px] h-[4px] bg-white/[0.08]" />
         <span
           aria-hidden
           className="absolute left-[18px] top-[17px] h-[4px] bg-[linear-gradient(90deg,#99804A,rgba(255,255,255,0.25))]"
           // Challenge: profit-target progress of the way to Funded; later phases: up to the reached node.
-          style={{ width: reached === 0 ? `max(0px, calc(${toFunded / 2}% - 18px))` : `calc(${reached * 50}% - 18px)` }}
+          style={{ width: reached === 0 ? (account.instant ? "0px" : `max(0px, calc(${toFunded / 2}% - 18px))`) : `calc(${reached * segment}% - 18px)` }}
         />
-        {PHASES.map((phase, i) => {
+        {phases.map((phase, i) => {
           const done = i <= reached;
           return (
             <li
               key={phase}
               aria-current={i === reached ? "step" : undefined}
-              className={cn("relative flex flex-col", i === 0 ? "items-start" : i === PHASES.length - 1 ? "items-end" : "items-center")}
+              className={cn("relative flex flex-col", i === 0 ? "items-start" : i === phases.length - 1 ? "items-end" : "items-center")}
             >
               <span
                 className={cn(
@@ -180,6 +185,7 @@ export function AccountHeader({
           );
         })}
       </ol>
+      )}
     </section>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { fmtNum } from "./data";
 import {
   cancelOrder,
@@ -201,15 +202,14 @@ export function ProtectionEditor({
         }
         className={cn(field, "w-[170px]")}
       />
-      <select
-        aria-label={`${kind} execution`}
+      <Dropdown
+        label={`${kind} execution`}
         value={l.exec}
-        onChange={(e) => set({ ...l, exec: e.target.value as Exec })}
-        className="h-[34px] bg-gold-accent/10 px-[8px] text-[12px] text-white outline-none [&>option]:bg-[#1f1c16]"
-      >
-        <option value="MARKET">Market exit</option>
-        <option value="LIMIT">Limit exit</option>
-      </select>
+        onChange={(exec) => set({ ...l, exec })}
+        options={[{ value: "MARKET", label: "Market exit" }, { value: "LIMIT", label: "Limit exit" }] as const}
+        className="h-[34px]"
+        buttonClassName="bg-gold-accent/10 px-[8px] text-[12px]"
+      />
       {l.exec === "LIMIT" && (
         <input
           aria-label={`${kind} limit price`}

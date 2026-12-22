@@ -241,3 +241,6 @@ export const fundingHistory: FundingRow[] = Array.from({ length: 5 }, (_, i) => 
 export const fmtUsd = (n: number, digits = 2) =>
   `${n < 0 ? "−" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 export const fmtNum = (n: number, digits = 2) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** Short display name for tight spots: "XYZ:GOOGL" -> "GOOGL" (the dex prefix is dropped). The full symbol stays in the market bar and API calls. */
+export const shortSym = (symbol: string) => symbol.slice(symbol.lastIndexOf(":") + 1);

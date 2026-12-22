@@ -32,7 +32,7 @@ export const trader = {
 
 /* ---------- Sub accounts ---------- */
 
-export type AccountStage = "Challenge Phase" | "Funded Stage" | "Breached";
+export type AccountStage = "Challenge Phase" | "Funded Stage" | "Breached" | "Demo";
 export type Gauge = { label: string; value: number };
 export type SubAccount = {
   id: string;
@@ -44,6 +44,10 @@ export type SubAccount = {
   stage: AccountStage;
   active: boolean;
   gauges: Gauge[];
+  /** Instant account: funded from the start, no challenge phase. */
+  instant?: boolean;
+  /** Free demo account (virtual balance, never funded). */
+  demo?: boolean;
 };
 
 export const accountTotals = [

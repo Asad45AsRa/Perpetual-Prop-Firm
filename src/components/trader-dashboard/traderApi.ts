@@ -29,9 +29,12 @@ export type TradingAccount = {
   status: "ACTIVE" | "PASSED" | "BREACHED" | "DISABLED" | "PASS_CANDIDATE" | "CLOSURE_PENDING";
   startingBalance: string;
   balance: string;
-  plan: { name: string };
+  plan: { name: string; productKey?: string | null };
   createdAt: string;
 };
+
+/** Free demo account (plan productKey DEMO): virtual balance, never funded, no payouts. */
+export const isDemoAccount = (a: { plan?: { productKey?: string | null } | null }) => a.plan?.productKey === "DEMO";
 
 export type AccountRisk = {
   equity: string;
@@ -93,3 +96,19 @@ export const displayName = (u?: MeUser) => u?.username ?? u?.email.split("@")[0]
 
 /** Accounts a trader can still trade (the rest show under "Inactive"). */
 export const isActiveAccount = (a: TradingAccount) => a.status === "ACTIVE" || a.status === "PASS_CANDIDATE";
+
+/** Dashboard account groups (Cumulative PnL / Lifetime stats pickers). Demo accounts never count. */
+export type AccountGroup = "all" | "challenge" | "funded" | "inactive";
+export const GROUP_OPTIONS: { value: AccountGroup; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "challenge", label: "Challenge Phase" },
+  { value: "funded", label: "Funded" },
+  { value: "inactive", label: "Inactive" },
+];
+export function accountsInGroup(accounts: TradingAccount[], group: string) {
+  const real = accounts.filter((a) => !isDemoAccount(a));
+  if (group === "challenge") return real.filter((a) => a.stage === "CHALLENGE");
+  if (group === "funded") return real.filter((a) => a.stage === "FUNDED");
+  if (group === "inactive") return real.filter((a) => !isActiveAccount(a));
+  return real;
+}

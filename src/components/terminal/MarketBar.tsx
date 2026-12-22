@@ -63,8 +63,8 @@ export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook, feedSt
       </div>
 
       {feedStatus && (
-        <span title="LIVE: fresh prices. DELAYED: mark older than 2 s. PAUSED: prices stale, trading blocked." className={`hidden shrink-0 text-[12px] leading-none md:block ${FEED_STYLE[feedStatus] ?? "text-white/50"}`}>
-          ● {feedStatus.charAt(0) + feedStatus.slice(1).toLowerCase()}
+        <span title="Connected: fresh prices. DELAYED: mark older than 2 s. PAUSED: prices stale, trading blocked." className={`hidden shrink-0 text-[12px] leading-none md:block ${FEED_STYLE[feedStatus] ?? "text-white/50"}`}>
+          ● {feedStatus === "LIVE" ? "Connected" : feedStatus.charAt(0) + feedStatus.slice(1).toLowerCase()}
         </span>
       )}
 
