@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Download, Maximize2, Minimize2, Plus, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { cancelAllOrders, cancelOrder, closeAllPositions, closePosition, errorText, isLive, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
+import { cancelAllOrders, cancelOrder, closeAllPositions, closePosition, errorText, isLive, useRisk, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
 import {
   MARKETS,
   POSITION_TABS,
@@ -22,8 +22,9 @@ import {
 } from "./data";
 import { Checkbox, MarketIcon } from "./ui";
 import { ProtectionEditor, RestingOrderEditor } from "./OrderEditor";
-import { TradingPrefsDialog, useConfirm, useTradingPrefs } from "./TradingPrefs";
+import { PositionColumnsDialog, useConfirm, useTradingPrefs } from "./TradingPrefs";
 import { ClosePositionDialog } from "./ClosePositionDialog";
+import { ShareTradeDialog } from "./ShareTradeDialog";
 
 type Column = { label: string; className?: string; header?: ReactNode };
 
@@ -60,9 +61,21 @@ const finalStatus = (o: ApiOrder) =>
   o.status === "FILLED" ? "Filled" : o.status === "REJECTED" ? "Rejected" : o.status === "CANCELED" ? (o.lifecycle === "EXPIRED" || o.cancelReason === "EXPIRED" ? "Expired" : "Cancelled") : o.status === "PARTIALLY_FILLED" ? "Partial" : "Open";
 
 type Editing = { kind: "position"; symbol: string } | { kind: "order"; id: string } | null;
-type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; onCloseAll: () => void; canceling: string | null; onCancel: (orderId: string) => void; onEdit: (e: Editing) => void };
+type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; onCloseAll: () => void; canceling: string | null; onCancel: (orderId: string) => void; onEdit: (e: Editing) => void; riskRoom: number | null; onShare: (f: ApiFill) => void };
 
-function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAll, canceling, onCancel, onEdit }: Live): { columns: Column[]; rows: ReactNode[][] } {
+/**
+ * Price at which this position alone would use up the account's remaining loss room (equity down to the loss-limit floor),
+ * other prices unchanged. An estimate shown on request; the backend enforces the limit on account equity.
+ */
+function lossLimitPrice(p: ApiPosition, room: number | null): string {
+  const size = Number(p.size);
+  const mark = Number(p.markPrice);
+  if (room === null || !(size > 0) || !(mark > 0)) return "—";
+  const price = p.side === "LONG" ? mark - room / size : mark + room / size;
+  return price > 0 ? fmtNum(price) : "—";
+}
+
+function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAll, canceling, onCancel, onEdit, riskRoom, onShare }: Live): { columns: Column[]; rows: ReactNode[][] } {
   const keep = <T extends { symbol: string }>(rows: T[]) => (symbol ? rows.filter((r) => r.symbol === symbol) : rows);
   const typeOfOrder = new Map(data.history.map((o) => [o.id, ORDER_TYPE[o.type]]));
   switch (tab) {
@@ -70,7 +83,7 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAl
       const rows = keep(data.positions);
       return {
         columns: [
-          ...["Market", "Side", "Size", "Position value", "Entry price", "Mark price", "Est. liq. price", "Unrealized P&L", "Margin", "TP / SL"].map((label) => ({ label })),
+          ...["Market", "Side", "Size", "Position value", "Entry price", "Mark price", "Est. liq. price", "Loss-limit price", "Unrealized P&L", "Margin", "TP / SL"].map((label) => ({ label })),
           {
             label: "Close all",
             header:
@@ -85,8 +98,14 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAl
         ],
         rows: rows.map((p) => {
           const exits = data.orders.filter((o) => o.symbol === p.symbol && (o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS") && o.triggerPrice);
-          const tp = exits.find((o) => o.type === "TAKE_PROFIT");
-          const sl = exits.find((o) => o.type === "STOP_LOSS");
+          // Several legs per kind are allowed (partial TP / SL): show the one nearest the mark, plus how many more
+          const nearest = (type: ApiOrder["type"]) => exits.filter((o) => o.type === type).sort((a, b) => Math.abs(Number(a.triggerPrice) - Number(p.markPrice)) - Math.abs(Number(b.triggerPrice) - Number(p.markPrice)));
+          const tps = nearest("TAKE_PROFIT");
+          const sls = nearest("STOP_LOSS");
+          const tp = tps[0];
+          const sl = sls[0];
+          const more = (n: number) => (n > 1 ? ` +${n - 1}` : "");
+          const part = (o: ApiOrder) => (o.closePosition ? "" : ` · ${+((Number(o.size) - Number(o.filledSize)) / Number(p.size) * 100).toFixed(0)}%`);
           const pnl = Number(p.unrealizedPnl);
           const margin = Number(p.margin);
           const roe = margin > 0 ? (pnl / margin) * 100 : 0;
@@ -102,6 +121,7 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAl
             fmtNum(Number(p.markPrice)),
             // Cross margin: an approximate estimate from the backend, "—" when it cannot be trusted
             p.liquidationPrice ? fmtNum(Number(p.liquidationPrice)) : "—",
+            lossLimitPrice(p, riskRoom),
             <span key="p" className="flex flex-col leading-[1.3]">
               <span className={pnl < 0 ? "text-trade-short" : pnl > 0 ? "text-trade-long" : "text-white"}>{fmtUsd(pnl)}</span>
               <span className="text-[11px] text-white/50">
@@ -116,8 +136,8 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAl
             tp || sl ? (
               <span key="tpsl" className="flex items-center gap-[10px] text-[12px]">
                 <span className="flex flex-col leading-[1.3]">
-                  {tp && <span className="text-trade-long">TP {fmtNum(Number(tp.triggerPrice))}{tp.exitExecution === "LIMIT" ? " · limit" : ""}</span>}
-                  {sl && <span className="text-trade-short">SL {fmtNum(Number(sl.triggerPrice))}{sl.exitExecution === "LIMIT" ? " · limit" : ""}</span>}
+                  {tp && <span className="text-trade-long">TP {fmtNum(Number(tp.triggerPrice))}{part(tp)}{tp.exitExecution === "LIMIT" ? " · limit" : ""}{more(tps.length)}</span>}
+                  {sl && <span className="text-trade-short">SL {fmtNum(Number(sl.triggerPrice))}{part(sl)}{sl.exitExecution === "LIMIT" ? " · limit" : ""}{more(sls.length)}</span>}
                 </span>
                 <button type="button" onClick={() => onEdit({ kind: "position", symbol: p.symbol })} className="text-gold-accent hover:underline" aria-label={`Edit TP / SL for ${p.symbol}`}>
                   Edit
@@ -185,7 +205,7 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAl
               {fmtUsd(net)}
             </span>,
             <span key="sh" className="flex justify-end">
-              <button type="button" aria-label="Share trade" className="text-white/70 hover:text-white">
+              <button type="button" onClick={() => onShare(f)} aria-label="Share trade" className="text-white/70 hover:text-white">
                 <Download className="h-[18px] w-[18px]" strokeWidth={1.5} />
               </button>
             </span>,
@@ -326,6 +346,9 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   useEffect(() => setNotice(null), [tab]);
   // Close opens the "how much" popup; the popup sends the size (undefined = the whole position) and shows any error itself.
   const [closeTarget, setCloseTarget] = useState<ApiPosition | null>(null);
+  const [shareFill, setShareFill] = useState<ApiFill | null>(null);
+  const accountLabel = account?.details ?? "Perpeye";
+  const shareTrade = useMemo(() => shareFill && { symbol: shareFill.symbol, side: shareFill.side, price: Number(shareFill.price), size: Number(shareFill.size), fee: Number(shareFill.fee), realizedPnl: Number(shareFill.realizedPnl), createdAt: shareFill.createdAt, accountLabel: accountLabel }, [shareFill, accountLabel]);
   const onClose = async (sym: string, size?: string) => {
     if (!liveAccount) return;
     setClosing(sym);
@@ -391,7 +414,14 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       setNotice(errorText(e));
     }
   };
-  const { columns, rows } = data ? liveTable(tab, { data, symbol: currentOnly ? (current?.symbol ?? null) : null, closing, onClose: (sym) => setCloseTarget(data.positions.find((p) => p.symbol === sym) ?? null), onCloseAll: () => void onCloseAll(), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing }) : tableFor(tab);
+  const risk = useRisk(liveAccount?.id ?? null).data;
+  const riskRoom = risk?.riskRoom != null && Number.isFinite(Number(risk.riskRoom)) ? Number(risk.riskRoom) : null;
+  const built = data ? liveTable(tab, { data, symbol: currentOnly ? (current?.symbol ?? null) : null, closing, onClose: (sym) => setCloseTarget(data.positions.find((p) => p.symbol === sym) ?? null), onCloseAll: () => void onCloseAll(), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing, riskRoom, onShare: setShareFill }) : tableFor(tab);
+  // Optional Positions columns from the gear popup
+  const hidden = new Set(tab === "Positions" ? [!prefs.colValue && "Position value", !prefs.colMargin && "Margin", !prefs.colLossLimit && "Loss-limit price"].filter(Boolean) : []);
+  const keepCol = built.columns.map((c) => !hidden.has(c.label));
+  const columns = built.columns.filter((_, i) => keepCol[i]);
+  const rows = built.rows.map((r) => r.filter((_, i) => keepCol[i]));
   // The edited row can disappear (filled, cancelled, closed): the editor then closes itself
   const editPos = editing?.kind === "position" ? data?.positions.find((p) => p.symbol === editing.symbol) : undefined;
   const editOrder = editing?.kind === "order" ? data?.orders.find((o) => o.id === editing.id) : undefined;
@@ -413,10 +443,14 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   const grid = { gridTemplateColumns: `repeat(${columns.length}, minmax(max-content, 1fr))` };
 
   return (
-    <section aria-label="Positions and history" className={cn("flex flex-col bg-gold-accent/[0.09]", expanded ? "min-h-[880px]" : "min-h-[618px]")}>
+    <section aria-label="Positions and history" className={cn("flex flex-col bg-gold-accent/[0.09]", expanded && "min-h-[880px]")}>
       {confirmDialog}
       <ClosePositionDialog position={closeTarget} onClose={() => setCloseTarget(null)} onConfirm={(size) => onClose(closeTarget!.symbol, size)} />
-      <TradingPrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+      <PositionColumnsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
+      <ShareTradeDialog
+        trade={shareTrade}
+        onClose={() => setShareFill(null)}
+      />
       <div className="flex h-[45px] shrink-0 items-center border-b border-white/[0.06]">
         <div role="tablist" aria-label="Positions" className="flex h-full min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
           {POSITION_TABS.map((t) => (
@@ -443,7 +477,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
               Cancel all
             </button>
           )}
-          <button type="button" onClick={() => setPrefsOpen(true)} aria-label="Trading preferences" aria-haspopup="dialog" className="text-white/70 hover:text-white">
+          <button type="button" onClick={() => setPrefsOpen(true)} aria-label="Position columns" aria-haspopup="dialog" className="text-white/70 hover:text-white">
             <SlidersHorizontal className="h-[16px] w-[16px]" />
           </button>
           <button type="button" onClick={downloadCsv} disabled={rows.length === 0} aria-label={`Download ${tab} as CSV`} className="text-white/70 hover:text-white disabled:opacity-30">
@@ -473,7 +507,8 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       {liveAccount && data && editOrder && tab === "Open orders" && <RestingOrderEditor key={editOrder.id} accountId={liveAccount.id} order={editOrder} onDone={data.refresh} onClose={() => setEditing(null)} />}
 
       {/* One grid for header + rows so columns size to their widest cell and stay aligned; wide tables scroll sideways. */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-x-auto">
+      {/* Collapsed: header + 4 rows (44 + 4 x 57.5 px), the rest scrolls under the pinned header; expanded shows everything */}
+      <div className={cn("flex min-h-0 flex-col overflow-x-auto", expanded ? "flex-1" : "h-[274px] flex-none overflow-y-auto [scrollbar-color:rgb(var(--accent)/0.4)_transparent] [scrollbar-width:thin]")}>
         <div ref={tableRef} role="table" aria-label={tab} className="grid min-w-full" style={grid}>
           <div role="row" className="contents">
             {columns.map((c, j) => (
@@ -481,7 +516,8 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
                 key={c.label}
                 role="columnheader"
                 className={cn(
-                  "flex h-[44px] items-center whitespace-nowrap border-b-[0.7px] border-gold-accent/10 bg-gold-accent/15 pr-[16px] text-[12px] text-white/50",
+                  // Solid colour (gold 15% over the panel) so rows scrolling under the pinned header don't show through
+                  "sticky top-0 z-10 flex h-[44px] items-center whitespace-nowrap border-b-[0.7px] border-gold-accent/10 [background:linear-gradient(rgb(var(--accent)/0.15),rgb(var(--accent)/0.15)),linear-gradient(rgb(var(--accent)/0.09),rgb(var(--accent)/0.09)),#0F0F0F] pr-[16px] text-[12px] text-white/50",
                   j === 0 && "pl-[21px]",
                   j === columns.length - 1 && "justify-end pr-[21px]",
                   c.className,
@@ -511,7 +547,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
         </div>
 
         {rows.length === 0 && (
-          <div className="flex flex-1 flex-col items-center justify-center gap-[10px] py-[80px] text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-[10px] py-[40px] text-center">
             <p className="text-[18px] leading-none text-white">{emptyTitle}</p>
             <p className="text-[12px] leading-none text-white/50">{emptyText}</p>
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { TraderSidebar } from "@/components/trader-dashboard/TraderSidebar";
@@ -15,9 +15,10 @@ import { PositionsPanel } from "./PositionsPanel";
 import { PriceChart } from "./PriceChart";
 import { TerminalRail } from "./TerminalRail";
 import { isLive, useAccountStream, useOrderHistory, useRisk, useTradingAccounts, useFundingHistory, useChartFills, toLiveAccountView, type LiveAccount } from "./tradingApi";
-import { useTabState } from "./TradingPrefs";
+import { themeVars, useTabState, useTradingPrefs } from "./TradingPrefs";
+import { useHotkey } from "./hotkeys";
 
-const goldBtn = "flex h-[44px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[16px] text-[14px] text-ink transition-opacity hover:opacity-90";
+const goldBtn = "flex h-[44px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,rgb(var(--accent))_88.235%)] px-[16px] text-[14px] text-ink transition-opacity hover:opacity-90";
 
 /** Figma notice card over the trading area (breached account / no account). */
 function TerminalNotice({ title, titleClass, children, actions, onDismiss }: { title: string; titleClass: string; children: ReactNode; actions: ReactNode; onDismiss: () => void }) {
@@ -57,6 +58,9 @@ export function TerminalPage() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [symbol, setSymbol] = useTabState<string>("market", MARKETS[0].symbol);
   const [marketOpen, setMarketOpen] = useState(false);
+  useHotkey("k", () => setMarketOpen(true), { mod: true });
+  const [{ bookLayout, theme }] = useTradingPrefs();
+  const themeStyle = themeVars(theme) as CSSProperties;
   // Real accounts from the backend. Until they load (or when nobody is signed in) the demo accounts stay, exactly as before.
   const { metas, status } = useTradingAccounts();
   const liveMode = status === "ready" && metas.length > 0;
@@ -91,7 +95,7 @@ export function TerminalPage() {
   // Nothing from the backend yet: say so instead of drawing made-up markets.
   if (!market) {
     return (
-      <div className="flex min-h-screen bg-ink">
+      <div className="flex min-h-screen bg-ink" style={themeStyle}>
         <TerminalRail />
         <div className="lg:hidden">
           <TraderSidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
@@ -117,7 +121,7 @@ export function TerminalPage() {
   }
 
   return (
-    <div className="flex min-h-screen bg-ink">
+    <div className="flex min-h-screen bg-ink" style={themeStyle}>
       <TerminalRail />
       <div className="lg:hidden">
         <TraderSidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
@@ -159,13 +163,13 @@ export function TerminalPage() {
         )}
 
         {/* auto + 1fr rows: the tall order form (spans both rows) grows the table row, not the chart row. */}
-        <div inert={showNoAccount || showBreached} className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? "xl:grid-cols-[minmax(0,1fr)_275px_296px]" : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
+        <div inert={showNoAccount || showBreached} className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? (bookLayout === "large" ? "xl:grid-cols-[minmax(0,1fr)_480px_296px]" : "xl:grid-cols-[minmax(0,1fr)_275px_296px]") : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
           <div className="flex min-w-0 flex-col gap-[10px] xl:col-start-1 xl:row-start-1">
             <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} feedStatus={ticks[market.symbol]?.feedStatus} />
             <PriceChart market={market} trades={chartTrades} onPickPrice={(price) => setPickedPrice({ price, n: Date.now(), symbol: market.symbol })} />
           </div>
 
-          <div className={cn("min-w-0 xl:row-span-2 xl:row-start-1", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
+          <div className={cn("min-w-0 xl:sticky xl:top-[10px] xl:row-span-2 xl:row-start-1 xl:max-h-[calc(100vh-20px)] xl:self-start xl:overflow-y-auto xl:[scrollbar-width:none] xl:[&::-webkit-scrollbar]:hidden", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
             <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} pickedPrice={pickedPrice} />
           </div>
 

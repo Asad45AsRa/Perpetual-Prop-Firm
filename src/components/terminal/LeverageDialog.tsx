@@ -37,8 +37,8 @@ function Body({ market, value, onClose, onConfirm }: { market: Market; value: nu
         value={draft}
         onChange={(e) => setDraft(Number(e.target.value))}
         aria-label="Leverage"
-        className="mt-[22px] h-[18px] w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:h-[18px] [&::-moz-range-thumb]:w-[18px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-gold-accent [&::-moz-range-thumb]:bg-white [&::-moz-range-track]:h-[3px] [&::-moz-range-track]:bg-white/10 [&::-webkit-slider-runnable-track]:h-[3px] [&::-webkit-slider-runnable-track]:bg-white/10 [&::-webkit-slider-thumb]:-mt-[7.5px] [&::-webkit-slider-thumb]:h-[18px] [&::-webkit-slider-thumb]:w-[18px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-gold-accent [&::-webkit-slider-thumb]:bg-white"
-        style={{ backgroundImage: "linear-gradient(90deg,#FFFFFF,#99804A)", backgroundSize: `${pct}% 3px`, backgroundPosition: "left center", backgroundRepeat: "no-repeat" }}
+        className="mt-[22px] h-[18px] w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:h-[18px] [&::-moz-range-thumb]:w-[18px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-solid [&::-moz-range-thumb]:border-gold-accent [&::-moz-range-thumb]:bg-white [&::-moz-range-track]:h-[3px] [&::-moz-range-track]:bg-white/10 [&::-webkit-slider-runnable-track]:h-[3px] [&::-webkit-slider-runnable-track]:bg-white/10 [&::-webkit-slider-thumb]:-mt-[7.5px] [&::-webkit-slider-thumb]:h-[18px] [&::-webkit-slider-thumb]:w-[18px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-solid [&::-webkit-slider-thumb]:border-gold-accent [&::-webkit-slider-thumb]:bg-white"
+        style={{ backgroundImage: "linear-gradient(90deg,#FFFFFF,rgb(var(--accent)))", backgroundSize: `${pct}% 3px`, backgroundPosition: "left center", backgroundRepeat: "no-repeat" }}
       />
 
       <div role="radiogroup" aria-label="Leverage presets" className="mx-[12px] mt-[13px] flex gap-[4px] bg-gold-accent/10 p-[7px]">
@@ -70,7 +70,7 @@ function Body({ market, value, onClose, onConfirm }: { market: Market; value: nu
             onConfirm(draft);
             onClose();
           }}
-          className="h-[41px] flex-1 bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] text-[14px] text-ink hover:opacity-90"
+          className="h-[41px] flex-1 bg-[linear-gradient(90deg,#FFFFFF_6.863%,rgb(var(--accent))_88.235%)] text-[14px] text-ink hover:opacity-90"
         >
           Confirm {draft}×
         </button>

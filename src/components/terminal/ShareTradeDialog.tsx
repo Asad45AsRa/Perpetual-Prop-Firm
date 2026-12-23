@@ -1,0 +1,205 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { fmtNum, shortSym } from "./data";
+import { Dialog } from "./ui";
+import { Toggle } from "./TradingPrefs";
+
+/** What the card shows for one fill. A closing fill carries the realized P&L; entry is derived from it. */
+export type ShareTrade = { symbol: string; side: "BUY" | "SELL"; price: number; size: number; fee: number; realizedPnl: number; createdAt: string; accountLabel: string };
+
+type Ratio = "16:9" | "1:1";
+const SIZE: Record<Ratio, [number, number]> = { "16:9": [596, 336], "1:1": [420, 420] };
+const SCALE = 2; // exported PNG is 2x the design size
+const GREEN = "#1CB779";
+const RED = "#D64343";
+
+/** Card figures from a fill. A SELL that realizes P&L closed a long, a BUY closed a short; a fill without P&L opened a position. */
+export function cardFigures(t: ShareTrade) {
+  const closing = t.realizedPnl !== 0;
+  const posLong = closing ? t.side === "SELL" : t.side === "BUY";
+  const entry = closing ? (posLong ? t.price - t.realizedPnl / t.size : t.price + t.realizedPnl / t.size) : t.price;
+  const net = t.realizedPnl - t.fee;
+  const ret = entry > 0 && t.size > 0 ? (net / (entry * t.size)) * 100 : 0;
+  return { closing, posLong, entry, exit: closing ? t.price : null, net, ret };
+}
+
+const money = (n: number) => `${n < 0 ? "-" : ""}$${fmtNum(Math.abs(n))}`;
+const pct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+const day = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleString("en-US", { month: "short", timeZone: "UTC" })} ${String(d.getUTCDate()).padStart(2, "0")} ${d.getUTCFullYear()}`.toUpperCase();
+};
+
+let bgImage: Promise<HTMLImageElement> | null = null;
+const loadBg = () =>
+  (bgImage ??= new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => res(img);
+    img.onerror = rej;
+    img.src = "/images/pnl-card-bg.svg";
+  }));
+
+async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, showPct: boolean) {
+  const [W, H] = SIZE[ratio];
+  canvas.width = W * SCALE;
+  canvas.height = H * SCALE;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(SCALE, SCALE);
+  const font = getComputedStyle(document.body).fontFamily;
+  await document.fonts.ready;
+  const bg = await loadBg();
+
+  // Background (rays + logo) from the Figma export, scaled to cover, anchored top-left so the logo stays put
+  ctx.fillStyle = "#0F0F0F";
+  ctx.fillRect(0, 0, W, H);
+  const s = Math.max(W / 596, H / 336);
+  ctx.drawImage(bg, 0, 0, 596 * s, 336 * s);
+
+  const f = cardFigures(t);
+  const up = f.net >= 0;
+  const R = W - 30;
+  const text = (str: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = "left") => {
+    ctx.font = `${size}px ${font}`;
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.fillText(str, x, y);
+    return ctx.measureText(str).width;
+  };
+
+  // Top right: account tag with a gold bar, then the date
+  ctx.font = `9px ${font}`;
+  const tag = `${t.accountLabel} · ${shortSym(t.symbol)}-USD`.toUpperCase();
+  const tagW = ctx.measureText(tag).width + 10;
+  ctx.fillStyle = "rgba(153,128,74,0.2)";
+  ctx.fillRect(R - tagW - 2, 23, tagW + 2, 20);
+  ctx.fillStyle = "#99804A";
+  ctx.fillRect(R - tagW - 3, 23, 1.5, 20);
+  text(tag, R - 5, 37, 9, "#FFFFFF", "right");
+  text(`${f.closing ? "CLOSED" : "OPENED"} ${day(t.createdAt)}`, R, 57, 9, "rgba(255,255,255,0.4)", "right");
+
+  // Market + side tag
+  const top = ratio === "1:1" ? 130 : 101;
+  const symW = text(`${shortSym(t.symbol)}-USD`, 29, top, 16, "#FFFFFF");
+  ctx.font = `7px ${font}`;
+  const side = f.posLong ? "LONG" : "SHORT";
+  const sideW = ctx.measureText(side).width + 14;
+  ctx.fillStyle = f.posLong ? "rgba(28,183,121,0.15)" : "rgba(214,67,67,0.15)";
+  ctx.fillRect(29 + symW + 8, top - 12, sideW, 15);
+  text(side, 29 + symW + 8 + sideW / 2, top - 2, 7, f.posLong ? GREEN : RED, "center");
+
+  // Headline figure, shrunk to fit the width
+  const big = showPct ? pct(f.ret) : money(f.net);
+  let size = ratio === "1:1" ? 70 : 80;
+  ctx.font = `${size}px ${font}`;
+  while (ctx.measureText(big).width > W - 58 && size > 24) ctx.font = `${--size}px ${font}`;
+  text(big, 26, top + 100, size, up ? GREEN : RED);
+
+  // Footer: divider, then Return / Entry / Exit, site on the right
+  const lineY = H - 66;
+  ctx.fillStyle = "rgba(255,255,255,0.1)";
+  ctx.fillRect(30, lineY, W - 60, 0.5);
+  const cols: [string, string, string][] = [
+    ["Return", pct(f.ret), up ? GREEN : RED],
+    ["Entry price", money(f.entry), "#FFFFFF"],
+    ["Exit price", f.exit === null ? "—" : money(f.exit), "#FFFFFF"],
+  ];
+  let x = 29;
+  cols.forEach(([label, value, color], i) => {
+    const w = Math.max(text(label, x, lineY + 22, 8, "rgba(255,255,255,0.5)"), text(value, x, lineY + 37, 9.5, color));
+    if (i < cols.length - 1) {
+      ctx.fillStyle = "rgba(255,255,255,0.1)";
+      ctx.fillRect(x + w + 11, lineY + 15, 0.5, 24);
+    }
+    x += w + 22;
+  });
+  text("perpeye.xyz", R, lineY + 37, 9, "#FFFFFF", "right");
+}
+
+const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("PNG export failed"))), "image/png"));
+
+export function ShareTradeDialog({ trade, onClose }: { trade: ShareTrade | null; onClose: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [ratio, setRatio] = useState<Ratio>("16:9");
+  const [showPct, setShowPct] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (trade && canvas.current) void drawCard(canvas.current, trade, ratio, showPct);
+  }, [trade, ratio, showPct]);
+  useEffect(() => setNote(null), [trade, ratio, showPct]);
+
+  const download = async () => {
+    if (!canvas.current || !trade) return;
+    const url = URL.createObjectURL(await toBlob(canvas.current));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `perpeye-${shortSym(trade.symbol).toLowerCase()}-${trade.createdAt.slice(0, 10)}.png`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const copy = async () => {
+    if (!canvas.current) return;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": toBlob(canvas.current) })]);
+      setNote("Copied to clipboard");
+    } catch {
+      setNote("Copy is not allowed in this browser. Use Download PNG.");
+    }
+  };
+
+  const f = trade ? cardFigures(trade) : null;
+  return (
+    <Dialog open={!!trade} onClose={onClose} label="Share this trade" className="max-w-[920px]">
+      {trade && f && (
+        <div className="flex flex-col md:flex-row">
+          <div className="flex min-w-0 flex-1 flex-col gap-[14px] bg-black/20 p-[20px]">
+            <div role="radiogroup" aria-label="Card shape" className="flex w-fit bg-gold-accent/15 p-[3px]">
+              {(["16:9", "1:1"] as Ratio[]).map((r) => (
+                <button key={r} type="button" role="radio" aria-checked={ratio === r} onClick={() => setRatio(r)} className={cn("h-[26px] px-[10px] text-[12px] transition-colors", ratio === r ? "bg-black/30 text-white" : "text-white/40 hover:text-white/70")}>
+                  {r}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-1 items-center justify-center">
+              <canvas ref={canvas} aria-label="Trade card preview" className={cn("h-auto max-w-full", ratio === "1:1" ? "w-[400px]" : "w-full")} />
+            </div>
+          </div>
+          <div className="flex w-full shrink-0 flex-col p-[20px] md:w-[300px]">
+            <div className="flex items-start justify-between gap-[12px]">
+              <div>
+                <h2 className="text-[18px] text-white">Share This Trade</h2>
+                <p className="mt-[6px] text-[11px] uppercase text-white/50">
+                  {trade.accountLabel} · {shortSym(trade.symbol)}-USD
+                  <br />
+                  {f.closing ? "Closed" : "Opened"} {day(trade.createdAt)}
+                </p>
+              </div>
+              <button type="button" onClick={onClose} aria-label="Close" className="flex h-[32px] w-[32px] shrink-0 items-center justify-center bg-white/[0.06] text-white/70 hover:bg-white/10 hover:text-white">
+                <X aria-hidden className="h-[16px] w-[16px]" />
+              </button>
+            </div>
+            <div className="mt-[24px] flex items-center justify-between gap-[16px]">
+              <div>
+                <p className="text-[14px] text-white">On The Card</p>
+                <p className="mt-[2px] text-[12px] text-white/50">Show % return as the figure</p>
+              </div>
+              <Toggle checked={showPct} onChange={setShowPct} label="Show % return as the figure" />
+            </div>
+            <div className="mt-auto flex flex-col gap-[8px] pt-[32px]">
+              {note && <p role="status" className="text-[12px] text-white/60">{note}</p>}
+              <button type="button" onClick={() => void download()} className="flex h-[40px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] text-[13px] text-ink transition-opacity hover:opacity-90">
+                Download PNG
+              </button>
+              <button type="button" onClick={() => void copy()} className="flex h-[40px] items-center justify-center bg-white/[0.06] text-[13px] text-white hover:bg-white/10">
+                Copy PNG
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+}

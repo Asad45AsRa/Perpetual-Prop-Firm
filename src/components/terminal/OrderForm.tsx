@@ -6,9 +6,11 @@ import { cn } from "@/lib/utils";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { fmtNum, fmtPrice, fmtUsd, shortSym, type Market, type TerminalAccount } from "./data";
 import { LeverageDialog } from "./LeverageDialog";
+import { MarginModeDialog } from "./MarginModeDialog";
 import { ApiError } from "@/lib/api";
 import { LIMIT_EXPIRIES, decimalsOf, errorText, floorToStep, isLive, placeOrder, useMarketRules, useOrderPreview, type Bracket, type BracketLeg, type LimitExpiry, type LiveAccount, type PreviewBody } from "./tradingApi";
 import { Checkbox, Segmented } from "./ui";
+import { useHotkey } from "./hotkeys";
 import { TradingPrefsDialog, useConfirm, useMask, useTradingPrefs } from "./TradingPrefs";
 
 const PCTS = ["25%", "50%", "75%", "100%", "Max"] as const;
@@ -131,7 +133,7 @@ function Meter({ title, used, limit, usedClass, pct, fill, track }: { title: str
   const v = Math.min(100, Math.max(0, pct));
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-[8px] text-[12px]">
+      <div className="flex items-baseline justify-between gap-[8px] text-[13px]">
         <span className="text-white/60">{title}</span>
         <span>
           <span className={usedClass}>{used}</span>
@@ -139,7 +141,7 @@ function Meter({ title, used, limit, usedClass, pct, fill, track }: { title: str
           <span className="text-white">{limit}</span>
         </span>
       </div>
-      <div className={cn("mt-[8px] h-[8px] w-full", track)} role="progressbar" aria-label={`${title}: ${used} of ${limit}`} aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100}>
+      <div className={cn("mt-[10px] h-[16px] w-full", track)} role="progressbar" aria-label={`${title}: ${used} of ${limit}`} aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100}>
         <div className={cn("h-full", fill)} style={{ width: `${v}%` }} />
       </div>
     </div>
@@ -169,7 +171,10 @@ export function OrderForm({
   const [expiry, setExpiry] = useState<LimitExpiry>("GTC");
   const [postOnly, setPostOnly] = useState(false);
   const [leverageOpen, setLeverageOpen] = useState(false);
+  const [marginOpen, setMarginOpen] = useState(false);
   const [side, setSide] = useState<Side>("long");
+  useHotkey("b", () => setSide("long"));
+  useHotkey("s", () => setSide("short"));
   const [unit, setUnit] = useState<Unit>("base");
   const [sizeText, setSizeText] = useState("");
   const [limitText, setLimitText] = useState("");
@@ -457,10 +462,9 @@ export function OrderForm({
               <SlidersHorizontal aria-hidden className="h-[18px] w-[18px]" strokeWidth={1.5} />
             </button>
           </div>
-          {/* Cross only, shown as a plain label */}
-          <span aria-label="Margin type: Cross" className="flex h-[38px] items-center justify-center bg-gold-accent/10 text-[13px] text-white">
+          <button type="button" onClick={() => setMarginOpen(true)} aria-haspopup="dialog" aria-label="Margin type: Cross" className="flex h-[38px] items-center justify-center bg-gold-accent/10 text-[13px] text-white hover:bg-gold-accent/15">
             Cross
-          </span>
+          </button>
           <button type="button" onClick={() => setLeverageOpen(true)} aria-haspopup="dialog" aria-label={`Leverage ${leverage}×`} className="flex h-[38px] w-full items-center justify-between bg-gold-accent/10 px-[12px] text-[13px] text-white hover:bg-gold-accent/15">
             {leverage}× <ChevronDown aria-hidden className="h-[13px] w-[13px] text-white/50" />
           </button>
@@ -542,14 +546,14 @@ export function OrderForm({
           </label>
           <div className={cn(field, "mt-[12px] pr-[6px]", tooBig && "outline outline-1 outline-trade-short")}>
             <input id="order-size" inputMode="decimal" value={sizeText} onChange={(e) => onSize(e.target.value)} placeholder={unit === "USD" ? "0.00" : "0"} aria-invalid={tooBig} className={input} />
-            <button type="button" onClick={() => applyPct(100)} className="px-[4px] text-[12px] text-gold-accent hover:text-gold-accent/80">
+            <button type="button" onClick={() => applyPct(100)} className="px-[6px] text-[12px] text-gold-accent/70 hover:text-gold-accent">
               Max
             </button>
-            <div role="radiogroup" aria-label="Order unit" className="flex bg-[rgba(15,15,15,0.5)] p-[2px]">
+            <div role="radiogroup" aria-label="Order unit" className="flex bg-gold-accent/15 p-[3px]">
               {units.map((u) => {
                 const on = (u === "USDC") === (unit === "USD");
                 return (
-                  <button key={u} type="button" role="radio" aria-checked={on} onClick={() => onUnit(u)} className={cn("h-[28px] px-[9px] text-[12px]", on ? "bg-gold-accent/20 text-white" : "text-white/50 hover:text-white/80")}>
+                  <button key={u} type="button" role="radio" aria-checked={on} onClick={() => onUnit(u)} className={cn("h-[26px] px-[10px] text-[12px] transition-colors", on ? "bg-black/30 text-white" : "text-white/40 hover:text-white/70")}>
                     {u === "USDC" ? "USD" : shortSym(u)}
                   </button>
                 );
@@ -572,8 +576,8 @@ export function OrderForm({
           value={pct}
           onChange={(e) => applyPct(Number(e.target.value))}
           aria-label="Size as percent of capacity"
-          className="h-[12px] w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:h-[12px] [&::-moz-range-thumb]:w-[12px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[#F1E8D0] [&::-moz-range-thumb]:bg-gold-accent [&::-moz-range-track]:h-[2px] [&::-moz-range-track]:bg-white/10 [&::-webkit-slider-runnable-track]:h-[2px] [&::-webkit-slider-runnable-track]:bg-white/10 [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:h-[12px] [&::-webkit-slider-thumb]:w-[12px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#F1E8D0] [&::-webkit-slider-thumb]:bg-gold-accent"
-          style={{ backgroundImage: `linear-gradient(#99804A,#99804A)`, backgroundSize: `${pct}% 2px`, backgroundPosition: "left center", backgroundRepeat: "no-repeat" }}
+          className="h-[14px] w-full cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:box-border [&::-moz-range-thumb]:h-[14px] [&::-moz-range-thumb]:w-[14px] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-solid [&::-moz-range-thumb]:border-[#F1E8D0] [&::-moz-range-thumb]:bg-gold-accent [&::-moz-range-track]:h-[2px] [&::-moz-range-track]:bg-white/10 [&::-webkit-slider-runnable-track]:h-[2px] [&::-webkit-slider-runnable-track]:bg-white/10 [&::-webkit-slider-thumb]:-mt-[6px] [&::-webkit-slider-thumb]:box-border [&::-webkit-slider-thumb]:h-[14px] [&::-webkit-slider-thumb]:w-[14px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-solid [&::-webkit-slider-thumb]:border-[#F1E8D0] [&::-webkit-slider-thumb]:bg-gold-accent"
+          style={{ backgroundImage: `linear-gradient(rgb(var(--accent)),rgb(var(--accent)))`, backgroundSize: `${pct}% 2px`, backgroundPosition: "left center", backgroundRepeat: "no-repeat" }}
         />
 
         <Segmented
@@ -610,14 +614,6 @@ export function OrderForm({
             </p>
           </div>
         )}
-
-        {/* The order goes to the selected account only (placing on several accounts at once is not supported) */}
-        <div className="flex h-[42px] items-center justify-between border border-white/[0.08] px-[12px] text-[12px]">
-          <span className="text-white/50">Open on</span>
-          <span className="text-white" title={account.name}>
-            1 account <span className="text-white/40">· {account.name.replace("Account ", "")}</span>
-          </span>
-        </div>
 
         <button
           type="button"
@@ -688,20 +684,23 @@ export function OrderForm({
         </div>
 
         <div className="border-t border-white/[0.06] pt-[14px]">
-          <button type="button" onClick={() => setSummaryOpen((v) => !v)} aria-expanded={summaryOpen} className="flex w-full items-center justify-between text-[13px] text-white">
+          <button type="button" onClick={() => setSummaryOpen((v) => !v)} aria-expanded={summaryOpen} className="flex w-full items-center justify-between text-[13px] text-gold-accent">
             Account Health
-            {summaryOpen ? <ChevronUp aria-hidden className="h-[14px] w-[14px] text-white/60" /> : <ChevronDown aria-hidden className="h-[14px] w-[14px] text-white/60" />}
+            {summaryOpen ? <ChevronUp aria-hidden className="h-[14px] w-[14px] text-gold-accent" /> : <ChevronDown aria-hidden className="h-[14px] w-[14px] text-gold-accent" />}
           </button>
 
           {summaryOpen && (
             <div className="mt-[14px] flex flex-col gap-[16px]">
-              <div className="bg-[rgba(15,15,15,0.6)] p-[14px]">
+              {/* Figma: equity and unrealized P&L share one gold-tinted card */}
+              <div className="bg-gold-accent/10 px-[14px] pb-[12px] pt-[14px]">
                 <p className="text-[11px] text-white/50">Account equity</p>
                 <p className="mt-[6px] text-[22px] leading-none text-white">{mask(fmtUsd(account.equity))}</p>
+                <div className="mt-[14px] border-t border-white/[0.08] pt-[12px]">
+                  <Row label="Unrealized P&L">
+                    <span className={live && live.unrealizedPnl !== 0 ? (live.unrealizedPnl > 0 ? "text-trade-long" : "text-trade-short") : "text-white"}>{mask(fmtUsd(live?.unrealizedPnl ?? 0))}</span>
+                  </Row>
+                </div>
               </div>
-              <Row label="Unrealized P&L">
-                <span className={live && live.unrealizedPnl !== 0 ? (live.unrealizedPnl > 0 ? "text-trade-long" : "text-trade-short") : "text-white"}>{mask(fmtUsd(live?.unrealizedPnl ?? 0))}</span>
-              </Row>
 
               {/* Demo accounts have no risk numbers: fall back to the old used / limit values. */}
               {/* Loss used today / since start against its limit; past the limit the bar is simply full */}
@@ -732,7 +731,7 @@ export function OrderForm({
                 usedClass={account.profitMade < 0 ? "text-trade-short" : "text-white/60"}
                 pct={account.profitTarget}
                 fill="bg-trade-long"
-                track="bg-[#3B2620]"
+                track="bg-trade-long/20"
               />
               )}
 
@@ -745,6 +744,7 @@ export function OrderForm({
 
       <TradingPrefsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
       {confirmDialog}
+      <MarginModeDialog open={marginOpen} onClose={() => setMarginOpen(false)} symbol={market.symbol} />
       <LeverageDialog open={leverageOpen} onClose={() => setLeverageOpen(false)} market={{ ...market, maxLeverage: levCap }} value={leverage} onConfirm={setLevPick} />
     </section>
   );

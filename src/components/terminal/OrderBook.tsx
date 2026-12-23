@@ -1,14 +1,65 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, EllipsisVertical } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtNum, fmtPrice, shortSym, type Market } from "./data";
 import { useBookAndTrades, type LiveLevel } from "./marketData";
 import { PanelTabs, Segmented } from "./ui";
 import { useTradingPrefs } from "./TradingPrefs";
+import { useMarketRules } from "./tradingApi";
 
 const TABS = ["Order Book", "Trades"] as const;
+
+const LAYOUTS = [
+  { value: "tab", label: "Tab" },
+  { value: "stacked", label: "Stacked" },
+  { value: "large", label: "Large" },
+] as const;
+type BookLayout = (typeof LAYOUTS)[number]["value"];
+
+/** "⋮" menu: order book and trades as tabs, stacked, or side by side in a wider column. */
+function BookLayoutMenu({ value, onChange }: { value: BookLayout; onChange: (v: BookLayout) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative h-[43px] border-b border-white/[0.06] bg-gold-accent/10">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label="Order book layout" onClick={() => setOpen((v) => !v)} className="flex h-full w-[34px] items-center justify-center text-white/60 hover:text-white">
+        <EllipsisVertical aria-hidden className="h-[16px] w-[16px]" />
+      </button>
+      {open && (
+        <>
+          <div aria-hidden className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
+          <ul role="menu" aria-label="Order book layout" onKeyDown={(e) => e.key === "Escape" && setOpen(false)} className="absolute right-[4px] top-[38px] z-30 w-[120px] border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+            {LAYOUTS.map((l) => (
+              <li key={l.value} role="none">
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={l.value === value}
+                  autoFocus={l.value === value}
+                  onClick={() => {
+                    onChange(l.value);
+                    setOpen(false);
+                  }}
+                  className={cn("w-full px-[12px] py-[7px] text-left text-[12px] outline-none hover:bg-gold-accent/10 focus:bg-gold-accent/10", l.value === value ? "text-gold-accent" : "text-white/70")}
+                >
+                  {l.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Price steps for grouping, same rule as the backend: 5 significant figures of the price (never below the tick), x1 x2 x5 x10. */
+export function bookSteps(price: number, tick: number): string[] {
+  if (!(price > 0)) return [];
+  const base = Math.max(tick, 10 ** (Math.floor(Math.log10(price)) - 4));
+  return [...new Set([1, 2, 5, 10].map((m) => (+(base * m).toPrecision(12)).toLocaleString("en-US", { maximumFractionDigits: 12, useGrouping: false })))];
+}
 
 /** Price grouping as a small popup: the current step on the button, the steps in a list under it. */
 function GroupPicker({ options, value, onChange }: { options: string[]; value: string; onChange: (v: string) => void }) {
@@ -60,9 +111,9 @@ type Row = { price: number; size: number; total: number };
 const GRID = "grid grid-cols-[1fr_1fr_1fr] items-center";
 
 /** Best-first levels -> rows with running totals (total grows away from the spread). */
-function withTotals(levels: LiveLevel[]): Row[] {
+function withTotals(levels: LiveLevel[], depth = DEPTH): Row[] {
   let total = 0;
-  return levels.slice(0, DEPTH).map((l) => ({ ...l, total: (total += l.size) }));
+  return levels.slice(0, depth).map((l) => ({ ...l, total: (total += l.size) }));
 }
 
 function BookRow({ row, side, max, unit, onPick, animate }: { row: Row; side: "ask" | "bid"; max: number; unit: Unit; onPick?: (price: number, size: number) => void; animate: boolean }) {
@@ -99,20 +150,27 @@ const timeOf = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour12
  * nothing yet the panel says "Loading", it never draws made-up levels.
  */
 export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice?: (price: number, size: number) => void }) {
-  const [prefs] = useTradingPrefs();
+  const [prefs, setPref] = useTradingPrefs();
   const base = shortSym(market.symbol);
   const units = [base, "USD"];
   // Grouping steps are defined by the backend per market (they arrive with the markets list).
-  const groups = ["Exact", ...(market.bookGroups ?? [])];
+  // Hyperliquid style: the first step is the book's own price step (5 significant figures: "1" for BTC, "0.001" for HYPE)
+  // and means "ungrouped"; the backend sends the steps, worked out here from the mark price while it has no live price yet.
+  const tick = useMarketRules(market.symbol)?.priceTick ?? 0;
+  const groups = market.bookGroups?.length ? market.bookGroups : bookSteps(market.markPrice, tick);
+  const raw = groups[0] ?? "Exact";
   const [tab, setTab] = useState<(typeof TABS)[number]>("Order Book");
-  const [group, setGroup] = useState("Exact");
+  const [group, setGroup] = useState(""); // "" = ungrouped
   const [unit, setUnit] = useState<Unit>("base");
-  const { book, trades } = useBookAndTrades(market.symbol, group === "Exact" ? "" : group, DEPTH);
+  const { book, trades } = useBookAndTrades(market.symbol, group, DEPTH);
 
   const live = !!book && book.bids.length > 0 && book.asks.length > 0;
   // Asks are shown highest first (best ask sits right above the spread); bids best first.
-  const askRows = live ? withTotals(book.asks).reverse() : [];
-  const bidRows = live ? withTotals(book.bids) : [];
+  const layout = prefs.bookLayout;
+  // Stacked shares the column height with the trades list, so it shows fewer levels per side
+  const rowsPerSide = layout === "stacked" ? 4 : DEPTH;
+  const askRows = live ? withTotals(book.asks, rowsPerSide).reverse() : [];
+  const bidRows = live ? withTotals(book.bids, rowsPerSide) : [];
 
   const bestAsk = askRows[askRows.length - 1]?.price ?? 0;
   const bestBid = bidRows[0]?.price ?? 0;
@@ -125,14 +183,11 @@ export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice
 
   const tradeRows = trades.map((t) => ({ key: t.tid, price: t.price, size: t.size, time: timeOf(t.time), side: t.side }));
 
-  return (
-    <section aria-label="Order book" className="flex flex-col bg-gold-accent/[0.09]">
-      <PanelTabs tabs={TABS} value={tab} onChange={setTab} label="Order book view" />
-
-      {tab === "Order Book" ? (
-        <>
+  const tradeCount = layout === "stacked" ? 3 : 23;
+  const bookView = (
+    <>
           <div className="flex items-center justify-between gap-[6px] px-[14px] pt-[15px]">
-            <GroupPicker options={groups} value={group} onChange={setGroup} />
+            <GroupPicker options={groups} value={group || raw} onChange={(g) => setGroup(g === raw ? "" : g)} />
             <Segmented options={units} value={unit === "base" ? base : "USD"} onChange={(u) => setUnit(u === "USD" ? "USD" : "base")} label="Size unit" className="gap-[2px] p-[5px]" itemClassName="px-[7px]" />
           </div>
 
@@ -169,9 +224,10 @@ export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice
             </span>
             <span className="text-trade-short">{100 - buyPct}% S</span>
           </div>
-        </>
-      ) : (
-        <>
+    </>
+  );
+  const tradesView = (
+    <>
           <div className={cn(GRID, "px-[16px] pt-[18px] text-[10px] leading-none text-white/50")}>
             <span>Price (USD)</span>
             <span>Size ({base})</span>
@@ -179,7 +235,7 @@ export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice
           </div>
           {tradeRows.length === 0 && <p className="px-[16px] py-[40px] text-center text-[12px] text-white/40">Waiting for trades from the backend…</p>}
           <ul aria-label="Recent trades" className="mt-[12px] flex flex-col gap-[7px] pb-[16px]">
-            {tradeRows.slice(0, 23).map((t) => (
+            {tradeRows.slice(0, tradeCount).map((t) => (
               <li key={t.key} className={cn(GRID, "px-[16px] text-[12px] leading-none")}>
                 <span className={t.side === "buy" ? "text-trade-long" : "text-trade-short"}>{fmtPrice(t.price)}</span>
                 <span className="text-white">{fmtNum(t.size, 4)}</span>
@@ -187,7 +243,40 @@ export function OrderBook({ market, onPickPrice }: { market: Market; onPickPrice
               </li>
             ))}
           </ul>
+    </>
+  );
+  const head = "flex h-[43px] items-center border-b border-white/[0.06] bg-gold-accent/10";
+  const menu = <BookLayoutMenu value={layout} onChange={(v) => setPref("bookLayout", v)} />;
+
+  return (
+    <section aria-label="Order book" className="flex flex-col bg-gold-accent/[0.09]">
+      {layout === "tab" ? (
+        <div className="flex">
+          <div className="min-w-0 flex-1">
+            <PanelTabs tabs={TABS} value={tab} onChange={setTab} label="Order book view" />
+          </div>
+          {menu}
+        </div>
+      ) : (
+        <div className={head}>
+          <h3 className="flex-1 px-[16px] text-[12px] text-gold-accent">Order Book</h3>
+          {layout === "large" && <h3 className="flex-1 px-[16px] text-[12px] text-gold-accent">Trades</h3>}
+          {menu}
+        </div>
+      )}
+      {layout === "tab" ? (
+        tab === "Order Book" ? bookView : tradesView
+      ) : layout === "stacked" ? (
+        <>
+          {bookView}
+          <h3 className={cn(head, "h-[32px] border-t px-[16px] text-[12px] text-gold-accent")}>Trades</h3>
+          {tradesView}
         </>
+      ) : (
+        <div className="grid grid-cols-2 divide-x divide-white/[0.06]">
+          <div className="min-w-0">{bookView}</div>
+          <div className="min-w-0">{tradesView}</div>
+        </div>
       )}
     </section>
   );

@@ -93,10 +93,8 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
 export function AccountBar({ account, accounts = terminalAccounts, onSelect, onMenu }: { account: TerminalAccount; accounts?: TerminalAccount[]; onSelect: (id: string) => void; onMenu: () => void }) {
   const mask = useMask();
   return (
-    <header className="relative flex flex-wrap items-center gap-[8px] border border-gold-accent/[0.13] bg-[#0a0805] px-[10px] py-[16px] md:h-[74px] md:flex-nowrap md:gap-[11px] md:px-[14px] md:py-0">
-      {/* Figma glow rebuilt in CSS: warm light from the top centre, fading to the dark bar. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_60%_140%_at_50%_0%,rgba(255,247,228,0.16)_0%,rgba(153,128,74,0.08)_45%,rgba(0,0,0,0)_100%)]" />
-
+    <header className="relative flex flex-wrap items-center gap-[8px] border border-gold-accent/[0.13] bg-[#0a0805] bg-cover bg-center [background-image:var(--bar-mobile)] md:[background-image:var(--bar-desktop)] px-[10px] py-[16px] md:h-[74px] md:flex-nowrap md:gap-[11px] md:px-[14px] md:py-0">
+      {/* Figma bar artwork per theme: --bar-mobile / --bar-desktop are set on the terminal root (themeVars) */}
       <button
         type="button"
         onClick={onMenu}

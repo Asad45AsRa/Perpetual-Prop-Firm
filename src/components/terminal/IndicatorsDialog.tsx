@@ -104,7 +104,7 @@ export function IndicatorsDialog({
               />
             </label>
 
-            <ul aria-label="Available indicators" className="-mx-[8px] max-h-[340px] overflow-y-auto [scrollbar-color:rgba(153,128,74,0.5)_transparent] [scrollbar-width:thin]">
+            <ul aria-label="Available indicators" className="-mx-[8px] max-h-[340px] overflow-y-auto [scrollbar-color:rgb(var(--accent)/0.5)_transparent] [scrollbar-width:thin]">
               {list.map((d) => {
                 const on = active.has(d.id);
                 return (

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Dropdown } from "@/components/ui/Dropdown";
-import { fmtNum } from "./data";
+import { fmtNum, shortSym } from "./data";
+import { Plus, X } from "lucide-react";
 import {
   cancelOrder,
   errorText,
@@ -11,6 +12,8 @@ import {
   placeOrder,
   type ApiOrder,
   type ApiPosition,
+  decimalsOf,
+  useMarketRules,
 } from "./tradingApi";
 import { useConfirm, useTradingPrefs } from "./TradingPrefs";
 
@@ -59,10 +62,16 @@ function Frame({
 }
 
 /**
- * TP / SL of an open position: add, edit or remove. Each leg closes the whole position (OCO, server side).
- * An edit goes through PATCH (validated before the old order is replaced, so an invalid edit keeps the old protection).
- * Switching Market <-> Limit places the new leg first and only then cancels the old one.
+ * TP / SL of an open position: add, edit or remove legs. Each leg closes the whole position (size empty / 100%) or a part of it.
+ * Partial legs of one kind together may not exceed the position; a whole-position leg must be the only one of its kind (server rule).
+ * Server-side OCO: a triggered stop loss cancels the take profits; a filled take profit keeps the stop loss, resized to what is left.
+ * An edit that keeps the size scope goes through PATCH (validated first, so an invalid edit keeps the old leg); switching between
+ * whole-position and partial cancels the old leg and places a new one.
  */
+type EditLeg = Leg & { key: string; kind: "TP" | "SL"; pct: string; old?: ApiOrder };
+const MAX_LEGS = 10; // backend maxExitLegsPerPosition default
+let legSeq = 0;
+
 export function ProtectionEditor({
   accountId,
   position,
@@ -76,10 +85,25 @@ export function ProtectionEditor({
   onDone: () => void;
   onClose: () => void;
 }) {
-  const tpOrder = exits.find((o) => o.type === "TAKE_PROFIT");
-  const slOrder = exits.find((o) => o.type === "STOP_LOSS");
-  const [tp, setTp] = useState<Leg>(legOf(tpOrder));
-  const [sl, setSl] = useState<Leg>(legOf(slOrder));
+  const posSize = Number(position.size);
+  const rules = useMarketRules(position.symbol);
+  const step = rules?.sizeStep ?? 0;
+  const pctOf = (o: ApiOrder) => (o.closePosition ? "" : String(+(((Number(o.size) - Number(o.filledSize)) / posSize) * 100).toFixed(2)));
+  const fromOrder = (o: ApiOrder): EditLeg => ({ ...legOf(o), key: o.id, kind: o.type === "TAKE_PROFIT" ? "TP" : "SL", pct: pctOf(o), old: o });
+  const blank = (kind: "TP" | "SL"): EditLeg => ({ exec: "MARKET", trigger: "", limit: "", pct: "", kind, key: `new-${++legSeq}` });
+  const initial = () => {
+    const legs = exits.filter((o) => o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS").map(fromOrder);
+    for (const k of ["TP", "SL"] as const) if (!legs.some((l) => l.kind === k)) legs.push(blank(k));
+    return legs;
+  };
+  const [legs, setLegs] = useState<EditLeg[]>(initial);
+  // Server state changed (saved, filled, cancelled elsewhere): rebuild the rows from the live orders
+  const signature = exits.map((o) => [o.id, o.size, o.filledSize, o.triggerPrice, o.limitPrice, o.exitExecution].join(":")).join("|");
+  const [seen, setSeen] = useState(signature);
+  if (seen !== signature) {
+    setSeen(signature);
+    setLegs(initial());
+  }
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [prefs] = useTradingPrefs();
@@ -87,182 +111,169 @@ export function ProtectionEditor({
   const long = position.side === "LONG";
   const mark = Number(position.markPrice);
 
-  const check = (kind: "TP" | "SL", l: Leg) => {
-    const t = Number(l.trigger);
+  /** Quantity of a leg: null = whole position. Rounded down to the market size step. */
+  const qtyOf = (l: EditLeg): number | null => {
+    // Untouched existing leg: keep its exact size (the shown % is rounded)
+    if (l.old && !l.old.closePosition && l.pct === pctOf(l.old)) return Number(l.old.size) - Number(l.old.filledSize);
+    const p = Number(l.pct);
+    if (!l.pct || p >= 100) return null;
+    const raw = (posSize * p) / 100;
+    return step > 0 ? Math.floor(raw / step + 1e-9) * step : raw;
+  };
+  const qtyText = (q: number) => q.toFixed(step > 0 ? decimalsOf(step) : 8);
+
+  const check = (l: EditLeg) => {
     if (!l.trigger) return null;
-    if (!(t > 0)) return `${kind}: enter a trigger above 0.`;
-    const above = (kind === "TP") === long;
-    if (above ? t <= mark : t >= mark)
-      return `${kind}: the trigger must be ${above ? "above" : "below"} the mark price (${fmtNum(mark)}) for a ${long ? "long" : "short"}.`;
-    if (l.exec === "LIMIT" && !(Number(l.limit) > 0))
-      return `${kind}: a limit exit needs a limit price.`;
+    const t = Number(l.trigger);
+    if (!(t > 0)) return `${l.kind}: enter a trigger above 0.`;
+    const above = (l.kind === "TP") === long;
+    if (above ? t <= mark : t >= mark) return `${l.kind}: the trigger must be ${above ? "above" : "below"} the mark price (${fmtNum(mark)}) for a ${long ? "long" : "short"}.`;
+    if (l.exec === "LIMIT" && !(Number(l.limit) > 0)) return `${l.kind}: a limit exit needs a limit price.`;
+    if (l.pct && !(Number(l.pct) > 0)) return `${l.kind}: size must be above 0%.`;
+    const q = qtyOf(l);
+    if (q !== null && !(q > 0)) return `${l.kind}: ${l.pct}% is smaller than the minimum size step.`;
     return null;
   };
-  const problems = [check("TP", tp), check("SL", sl)].filter(
-    Boolean,
-  ) as string[];
+  const active = legs.filter((l) => l.trigger);
+  const kindProblems = (["TP", "SL"] as const).flatMap((k) => {
+    const mine = active.filter((l) => l.kind === k);
+    if (mine.length > 1 && mine.some((l) => qtyOf(l) === null)) return [`${k}: with more than one ${k}, give each a size below 100%.`];
+    const sum = mine.reduce((s, l) => s + (qtyOf(l) ?? 0), 0);
+    return sum > posSize + 1e-12 ? [`${k}: sizes add up to more than the position.`] : [];
+  });
+  const problems = [...(active.map(check).filter(Boolean) as string[]), ...kindProblems];
 
-  const saveLeg = async (
-    type: "TAKE_PROFIT" | "STOP_LOSS",
-    leg: Leg,
-    old?: ApiOrder,
-  ) => {
-    const prev = legOf(old);
-    if (!leg.trigger)
-      return old ? (await cancelOrder(accountId, old.id), "removed") : null;
-    // REG-01: an existing leg is always changed by one atomic replacement (PATCH), including a MARKET <-> LIMIT switch.
-    // The server keeps the old protection if the new one is invalid, and keeps its size scope and OCO link.
-    if (old) {
-      if (
-        prev.exec === leg.exec &&
-        prev.trigger === leg.trigger &&
-        (leg.exec === "MARKET" || prev.limit === leg.limit)
-      )
-        return null;
-      await modifyOrder(accountId, old.id, {
-        triggerPrice: leg.trigger,
-        exitExecution: leg.exec,
-        ...(leg.exec === "LIMIT" ? { limitPrice: leg.limit } : {}),
-      });
-      return "updated";
-    }
-    await placeOrder(accountId, {
+  const update = (key: string, patch: Partial<EditLeg>) => setLegs((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const remove = (key: string) => setLegs((ls) => ls.filter((l) => l.key !== key));
+
+  const place = (l: EditLeg) => {
+    const q = qtyOf(l);
+    return placeOrder(accountId, {
       symbol: position.symbol,
       side: long ? "SELL" : "BUY",
-      type,
-      closePosition: true,
+      type: l.kind === "TP" ? "TAKE_PROFIT" : "STOP_LOSS",
+      ...(q === null ? { closePosition: true } : { size: qtyText(q) }),
       reduceOnly: true,
-      triggerPrice: leg.trigger,
-      exitExecution: leg.exec,
-      ...(leg.exec === "LIMIT" ? { limitPrice: leg.limit } : {}),
+      triggerPrice: l.trigger,
+      exitExecution: l.exec,
+      ...(l.exec === "LIMIT" ? { limitPrice: l.limit } : {}),
       leverage: position.leverage,
     });
-    return "added";
   };
 
   const save = async () => {
-    // Preference "Confirm cancellations": removing a TP / SL leg is asked first
-    const removing = [
-      !tp.trigger && tpOrder && "take profit",
-      !sl.trigger && slOrder && "stop loss",
-    ].filter(Boolean);
+    const kept = new Set(active.filter((l) => l.old).map((l) => l.old!.id));
+    const removed = exits.filter((o) => (o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS") && !kept.has(o.id));
     if (
-      removing.length &&
-      !(await ask(
-        {
-          title: "Remove protection?",
-          body: `The ${removing.join(" and ")} on this position will be cancelled.`,
-          confirm: "Remove",
-          danger: true,
-        },
-        !prefs.confirmCancels,
-      ))
+      removed.length &&
+      !(await ask({ title: "Remove protection?", body: `${removed.length} take-profit / stop-loss order${removed.length > 1 ? "s" : ""} on this position will be cancelled.`, confirm: "Remove", danger: true }, !prefs.confirmCancels))
     )
       return;
     setBusy(true);
     setMsg(null);
     const done: string[] = [];
     const failed: string[] = [];
-    for (const [label, type, leg, old] of [
-      ["TP", "TAKE_PROFIT", tp, tpOrder],
-      ["SL", "STOP_LOSS", sl, slOrder],
-    ] as const) {
+    const run = async (label: string, f: () => Promise<unknown>) => {
       try {
-        const r = await saveLeg(type, leg, old);
-        if (r) done.push(`${label} ${r}`);
+        await f();
+        done.push(label);
       } catch (e) {
-        failed.push(`${label}: ${errorText(e)}`);
+        failed.push(`${label.split(" ")[0]}: ${errorText(e)}`);
       }
+    };
+    // Order matters for the "sizes together" rule: free size first (removals, shrinking edits), then grow and add.
+    for (const o of removed) await run(`${o.type === "TAKE_PROFIT" ? "TP" : "SL"} removed`, () => cancelOrder(accountId, o.id));
+    const edits = active.filter((l) => l.old).map((l) => {
+      const o = l.old!;
+      const prev = legOf(o);
+      const q = qtyOf(l);
+      const oldQ = o.closePosition ? null : Number(o.size) - Number(o.filledSize);
+      const scopeChanged = (q === null) !== o.closePosition;
+      const sizeChanged = !scopeChanged && q !== null && Math.abs(q - oldQ!) > 1e-12;
+      const priceChanged = prev.exec !== l.exec || prev.trigger !== l.trigger || (l.exec === "LIMIT" && prev.limit !== l.limit);
+      return { l, o, q, scopeChanged, sizeChanged, priceChanged, delta: (q ?? posSize) - (oldQ ?? posSize) };
+    });
+    for (const e of edits.filter((x) => x.scopeChanged || x.sizeChanged || x.priceChanged).sort((a, b) => a.delta - b.delta)) {
+      if (e.scopeChanged)
+        await run(`${e.l.kind} replaced`, async () => {
+          await cancelOrder(accountId, e.o.id);
+          await place(e.l);
+        });
+      else
+        await run(`${e.l.kind} updated`, () =>
+          modifyOrder(accountId, e.o.id, {
+            triggerPrice: e.l.trigger,
+            exitExecution: e.l.exec,
+            ...(e.l.exec === "LIMIT" ? { limitPrice: e.l.limit } : {}),
+            ...(e.sizeChanged ? { size: qtyText(e.q!) } : {}),
+          }),
+        );
     }
+    for (const l of active.filter((x) => !x.old)) await run(`${l.kind} added`, () => place(l));
     setBusy(false);
     onDone();
     setMsg(
       failed.length
-        ? {
-            ok: false,
-            text: `${done.length ? `${done.join(", ")}. ` : ""}Not saved: ${failed.join(" ")} The previous protection was kept.`,
-          }
-        : {
-            ok: true,
-            text: done.length ? `${done.join(", ")}.` : "Nothing changed.",
-          },
+        ? { ok: false, text: `${done.length ? `${done.join(", ")}. ` : ""}Not saved: ${failed.join(" ")}` }
+        : { ok: true, text: done.length ? `${done.join(", ")}.` : "Nothing changed." },
     );
   };
 
-  const row = (kind: "TP" | "SL", l: Leg, set: (l: Leg) => void) => (
-    <div className="flex flex-wrap items-center gap-[8px] text-[12px] text-white/60">
-      <span className="w-[22px] text-white">{kind}</span>
-      <input
-        aria-label={`${kind} trigger price`}
-        inputMode="decimal"
-        placeholder="Trigger (empty = none)"
-        value={l.trigger}
-        onChange={(e) =>
-          decimal.test(e.target.value) && set({ ...l, trigger: e.target.value })
-        }
-        className={cn(field, "w-[170px]")}
-      />
-      <Dropdown
-        label={`${kind} execution`}
-        value={l.exec}
-        onChange={(exec) => set({ ...l, exec })}
-        options={[{ value: "MARKET", label: "Market exit" }, { value: "LIMIT", label: "Limit exit" }] as const}
-        className="h-[34px]"
-        buttonClassName="bg-gold-accent/10 px-[8px] text-[12px]"
-      />
-      {l.exec === "LIMIT" && (
-        <input
-          aria-label={`${kind} limit price`}
-          inputMode="decimal"
-          placeholder={long ? "Min sell price" : "Max buy price"}
-          value={l.limit}
-          onChange={(e) =>
-            decimal.test(e.target.value) && set({ ...l, limit: e.target.value })
-          }
-          className={field}
+  const row = (l: EditLeg) => {
+    const q = qtyOf(l);
+    return (
+      <div key={l.key} className="flex flex-wrap items-center gap-[8px] text-[12px] text-white/60">
+        <span className={cn("w-[22px]", l.kind === "TP" ? "text-trade-long" : "text-trade-short")}>{l.kind}</span>
+        <input aria-label={`${l.kind} trigger price`} inputMode="decimal" placeholder="Trigger price" value={l.trigger} onChange={(e) => decimal.test(e.target.value) && update(l.key, { trigger: e.target.value })} className={cn(field, "w-[150px]")} />
+        <div className="flex items-center bg-[rgba(15,15,15,0.5)] pr-[8px]">
+          <input aria-label={`${l.kind} size, percent of position`} inputMode="decimal" placeholder="100" value={l.pct} onChange={(e) => decimal.test(e.target.value) && update(l.key, { pct: e.target.value })} className={cn(field, "w-[56px] bg-transparent pr-[2px] text-right")} />
+          <span className="text-white/40">%</span>
+        </div>
+        <span className="w-[96px] text-[11px] text-white/40">{q === null ? "Whole position" : `${qtyText(q)} ${shortSym(position.symbol)}`}</span>
+        <Dropdown
+          label={`${l.kind} execution`}
+          value={l.exec}
+          onChange={(exec) => update(l.key, { exec })}
+          options={[{ value: "MARKET", label: "Market exit" }, { value: "LIMIT", label: "Limit exit" }] as const}
+          className="h-[34px]"
+          buttonClassName="bg-gold-accent/10 px-[8px] text-[12px]"
         />
-      )}
-    </div>
-  );
+        {l.exec === "LIMIT" && (
+          <input aria-label={`${l.kind} limit price`} inputMode="decimal" placeholder={long ? "Min sell price" : "Max buy price"} value={l.limit} onChange={(e) => decimal.test(e.target.value) && update(l.key, { limit: e.target.value })} className={field} />
+        )}
+        <button type="button" onClick={() => remove(l.key)} aria-label={`Remove this ${l.kind}`} className="flex h-[34px] w-[30px] items-center justify-center text-white/40 hover:text-trade-short">
+          <X aria-hidden className="h-[14px] w-[14px]" />
+        </button>
+      </div>
+    );
+  };
 
+  const canAdd = legs.length < MAX_LEGS;
   return (
     <>
       {dialog}
-      <Frame
-        title={`TP / SL · ${position.symbol} ${long ? "long" : "short"} ${fmtNum(Number(position.size), 5)} · mark ${fmtNum(mark)}`}
-        onClose={onClose}
-      >
+      <Frame title={`TP / SL · ${position.symbol} ${long ? "long" : "short"} ${fmtNum(posSize, 5)} · mark ${fmtNum(mark)}`} onClose={onClose}>
         <div className="flex flex-col gap-[8px]">
-          {row("TP", tp, setTp)}
-          {row("SL", sl, setSl)}
+          {(["TP", "SL"] as const).map((k) => (
+            <div key={k} className="flex flex-col gap-[8px]">
+              {legs.filter((l) => l.kind === k).map(row)}
+              <button type="button" disabled={!canAdd} onClick={() => setLegs((ls) => [...ls, blank(k)])} className="flex w-fit items-center gap-[4px] pl-[30px] text-[12px] text-gold-accent hover:underline disabled:opacity-40 disabled:no-underline">
+                <Plus aria-hidden className="h-[12px] w-[12px]" /> Add {k === "TP" ? "take profit" : "stop loss"}
+              </button>
+            </div>
+          ))}
         </div>
         <div className="mt-[10px] flex flex-wrap items-center gap-[12px]">
-          <button
-            type="button"
-            disabled={busy || problems.length > 0}
-            onClick={() => void save()}
-            className={cn(btn, "bg-gold-accent text-ink")}
-          >
+          <button type="button" disabled={busy || problems.length > 0} onClick={() => void save()} className={cn(btn, "bg-gold-accent text-ink")}>
             {busy ? "Saving…" : "Save TP / SL"}
           </button>
           <span className="text-[11px] text-white/50">
-            Each leg closes the whole position; when one fills the other is
-            cancelled. Clear a trigger to remove that leg.
+            Size empty or 100% closes the whole position. Split a TP or SL into parts with sizes below 100%. A stop loss that triggers cancels the take profits; a filled take profit keeps the stop loss for what is left.
           </span>
         </div>
-        {problems.length > 0 && (
-          <p className="mt-[8px] text-[12px] text-trade-short">
-            {problems.join(" ")}
-          </p>
-        )}
+        {problems.length > 0 && <p className="mt-[8px] text-[12px] text-trade-short">{problems.join(" ")}</p>}
         {msg && (
-          <p
-            role={msg.ok ? "status" : "alert"}
-            className={cn(
-              "mt-[8px] text-[12px]",
-              msg.ok ? "text-trade-long" : "text-trade-short",
-            )}
-          >
+          <p role={msg.ok ? "status" : "alert"} className={cn("mt-[8px] text-[12px]", msg.ok ? "text-trade-long" : "text-trade-short")}>
             {msg.text}
           </p>
         )}

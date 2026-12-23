@@ -16,7 +16,8 @@ const config: Config = {
         gold: {
           DEFAULT: "#b8975a",
           light: "#d4b678",
-          accent: "#99804A",
+          // Terminal themes swap --accent (see THEMES in TradingPrefs); gold everywhere else
+          accent: "rgb(var(--accent, 153 128 74) / <alpha-value>)",
         },
         success: "#22c55e",
         // Terminal (Figma): long / buy, short / sell / breach, daily-loss blue

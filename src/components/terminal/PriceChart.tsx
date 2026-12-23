@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpDown, Brush, ChevronDown, Crosshair, Keyboard, Maximize, Menu, Minimize, Minus, MoveUpRight, Plus, RotateCw, Rows4, Ruler, Sigma, Slash, Smile, Trash2, Type, Undo2, Waypoints } from "lucide-react";
+import { ArrowUpDown, Brush, ChevronDown, Crosshair, Keyboard, Maximize, Menu, Minimize, Minus, MoveUpRight, Palette, Plus, RotateCw, Rows4, Ruler, Sigma, Slash, Smile, Trash2, Type, Undo2, Waypoints } from "lucide-react";
 import type { IChartApi, ISeriesApi, SeriesType, UTCTimestamp } from "lightweight-charts";
 import { cn } from "@/lib/utils";
 import { CHART_INTERVALS, TRADE_COLORS, fmtNum, fmtPrice, type Candle, type ChartInterval, type Market } from "./data";
@@ -11,7 +11,8 @@ import { useCandles, useLiveCandle } from "./marketData";
 import { Checkbox, MarketIcon } from "./ui";
 import { DepthChart } from "./DepthChart";
 import { FundingChart } from "./FundingChart";
-import { useTabState, useTradingPrefs } from "./TradingPrefs";
+import { ThemeDialog, useTabState, useTradingPrefs } from "./TradingPrefs";
+import { ShortcutsDialog, useHotkey } from "./hotkeys";
 import { TradeMarkersPrimitive, type MarkCluster, type TradeMark } from "./tradeMarkers";
 import { CLICKS, DrawingsPrimitive, loadDrawings, saveDrawings, type DrawPoint, type DrawTool, type Drawing } from "./chartDrawings";
 
@@ -36,15 +37,14 @@ const SETTINGS = [
 ] as const;
 
 /** Footer "Chart Settings" popup; choices are saved in this browser. */
-function ChartSettings({ disabled }: { disabled: boolean }) {
+function ChartSettings({ disabled, open, setOpen }: { disabled: boolean; open: boolean; setOpen: (v: boolean | ((v: boolean) => boolean)) => void }) {
   const [prefs, setPref] = useTradingPrefs();
-  const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [open]);
+  }, [open, setOpen]);
   return (
     <div className="relative">
       <button
@@ -76,6 +76,53 @@ function ChartSettings({ disabled }: { disabled: boolean }) {
   );
 }
 
+/** Right-click menu on the price chart (Hyperliquid style). Closes on a pick, Esc, scroll or a click elsewhere. */
+function ChartMenu({ at, items, onClose }: { at: { x: number; y: number }; items: { label: string; run: () => void; disabled?: boolean; divider?: boolean }[]; onClose: () => void }) {
+  const ref = useRef<HTMLUListElement>(null);
+  // The chart re-renders on every price tick: set up once, read the latest onClose through a ref
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const close = () => closeRef.current();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", key);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, []);
+  // Keep the menu on screen near the right / bottom edges
+  const left = Math.min(at.x, window.innerWidth - 240);
+  const top = Math.min(at.y, window.innerHeight - items.length * 36 - 20);
+  return (
+    <>
+      <div aria-hidden className="fixed inset-0 z-[60]" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())} />
+      <ul ref={ref} role="menu" aria-label="Chart actions" style={{ left, top }} className="fixed z-[61] w-[230px] border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+        {items.map((it) => (
+          <li key={it.label} role="none" className={cn(it.divider && "mt-[4px] border-t border-white/[0.08] pt-[4px]")}>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={it.disabled}
+              onClick={() => {
+                it.run();
+                onClose();
+              }}
+              className="w-full px-[14px] py-[8px] text-left text-[12px] text-white/85 outline-none hover:bg-gold-accent/10 focus:bg-gold-accent/10 disabled:text-white/30 disabled:hover:bg-transparent"
+            >
+              {it.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 const VIEWS = ["Price Chart", "Depth", "Funding"] as const;
 type View = (typeof VIEWS)[number];
 
@@ -91,6 +138,11 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
   const [view, setView] = useState<View>("Price Chart");
   const [showVolume, setShowVolume] = useState(true);
   const [showPositions, setShowPositions] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; price: number | null } | null>(null);
+  useHotkey("?", () => setKeysOpen(true));
   // Candles come ONLY from our backend (Hyperliquid history) + the WebSocket "candles" channel. No sample data.
   const history = useCandles(market.symbol, interval);
   const candles = useMemo(() => history.data ?? [], [history.data]);
@@ -121,7 +173,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
   const markersRef = useRef<TradeMarkersPrimitive | null>(null);
   const [markTip, setMarkTip] = useState<MarkCluster | null>(null);
   const tradesRef = useRef(trades);
-  tradesRef.current = trades;
+  tradesRef.current = showPositions ? trades : NO_TRADES; // "My Positions" off hides the fill marks
   const applyMarks = () => markersRef.current?.setMarks(tradesRef.current, barsRef.current.map((b) => b.time));
   // Drawing tools: saved per market in this browser; the one being placed follows the pointer until its last click.
   const [tool, setTool] = useState<DrawTool>("cursor");
@@ -374,7 +426,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
     volumeRef.current?.applyOptions({ visible: showVolume });
   }, [showVolume, view, candles]);
 
-  useEffect(() => applyMarks(), [trades]);
+  useEffect(() => applyMarks(), [trades, showPositions]);
 
   // Adds / removes indicator series to match `active`, and redraws them from the current bars.
   // Overlays sit on the price pane; each "below chart" indicator gets its own pane (and axis) underneath.
@@ -528,7 +580,12 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
         </div>
         <span aria-hidden className="h-[18px] w-px bg-white/10" />
         <div className="flex items-center gap-[10px] text-white/70">
-          <Keyboard aria-label="Keyboard shortcuts" className="h-[16px] w-[16px]" strokeWidth={1.5} />
+          <button type="button" onClick={() => setThemeOpen(true)} aria-label="Customize terminal colors" className="hover:text-white">
+            <Palette className="h-[16px] w-[16px]" strokeWidth={1.5} />
+          </button>
+          <button type="button" onClick={() => setKeysOpen(true)} aria-label="Keyboard shortcuts" className="hover:text-white">
+            <Keyboard className="h-[16px] w-[16px]" strokeWidth={1.5} />
+          </button>
           <button type="button" onClick={fit} aria-label="Reset view" className="hover:text-white">
             <RotateCw className="h-[15px] w-[15px]" strokeWidth={1.5} />
           </button>
@@ -579,6 +636,21 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
         </p>
       )}
 
+      <ShortcutsDialog open={keysOpen} onClose={() => setKeysOpen(false)} />
+      <ThemeDialog open={themeOpen} onClose={() => setThemeOpen(false)} />
+      {menu && (
+        <ChartMenu
+          at={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: menu.price === null ? "Copy price" : `Copy price ${fmtPrice(menu.price)}`, disabled: menu.price === null, run: () => void navigator.clipboard?.writeText(fmtPrice(menu.price!).replace(/,/g, "")) },
+            { label: "Remove drawings", disabled: drawings.length === 0, run: () => commitDrawings([]), divider: true },
+            { label: "Remove indicators", disabled: active.size === 0, run: () => updateActive(() => new Set()) },
+            { label: showPositions ? "Hide marks on bars" : "Show marks on bars", run: () => setShowPositions((v) => !v), divider: true },
+            { label: "Settings…", run: () => setSettingsOpen(true), divider: true },
+          ]}
+        />
+      )}
       <IndicatorsDialog
         open={indicatorsOpen}
         onClose={() => setIndicatorsOpen(false)}
@@ -605,7 +677,15 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
               onUndo={() => commitDrawings(drawings.slice(0, -1))}
               onClear={() => commitDrawings([])}
             />
-            <div className={cn("absolute inset-y-0 left-[36px] right-0", tool !== "cursor" && "cursor-crosshair")}>
+            <div
+              className={cn("absolute inset-y-0 left-[36px] right-0", tool !== "cursor" && "cursor-crosshair")}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                const r = box.current?.getBoundingClientRect();
+                const price = r ? (seriesRef.current?.coordinateToPrice(e.clientY - r.top) ?? null) : null;
+                setMenu({ x: e.clientX, y: e.clientY, price: price === null ? null : Number(price) });
+              }}
+            >
               <div ref={box} className="absolute inset-0" />
               {markTip && <MarkTooltip tip={markTip} />}
               {textAt && (
@@ -654,7 +734,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
       <div className="flex h-[50px] shrink-0 items-center gap-[16px] border-t border-white/[0.06] px-[16px]">
         <Checkbox checked={showPositions} onChange={setShowPositions} label="My Positions" size="text-[10px]" />
         <Checkbox checked={showVolume} onChange={setShowVolume} label="Volume" size="text-[10px]" />
-        <ChartSettings disabled={view !== "Price Chart"} />
+        <ChartSettings disabled={view !== "Price Chart"} open={settingsOpen} setOpen={setSettingsOpen} />
         <div className="flex items-center gap-[8px]">
           <button type="button" onClick={() => zoom(1.25)} aria-label="Zoom out" disabled={view !== "Price Chart"} className="flex h-[26px] w-[26px] items-center justify-center bg-gold-accent/10 text-white/60 hover:text-white disabled:opacity-40">
             <Minus className="h-[12px] w-[12px]" />
