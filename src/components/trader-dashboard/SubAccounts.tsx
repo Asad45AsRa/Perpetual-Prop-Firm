@@ -114,7 +114,7 @@ export function SubAccounts() {
 
   // Same queries as the rows (shared cache): today's PnL = equity - day-start balance, summed.
   const risks = useQueries({
-    queries: real.map((a) => ({ queryKey: ["trading", "risk", a.id], queryFn: () => api<AccountRisk>(`/trading/accounts/${a.id}/risk`), refetchInterval: 15_000 })),
+    queries: real.map((a) => ({ queryKey: ["trading", "risk", a.id], queryFn: () => api<AccountRisk>(`/trading/accounts/${a.id}/risk`), refetchInterval: 60_000 })),
   });
   const dailyPnl = risks.reduce((s, r) => s + (r.data ? Number(r.data.equity) - Number(r.data.dailyLoss.dayStartBalance) : 0), 0);
   const sum = (list: TradingAccount[]) => list.reduce((s, a) => s + Number(a.startingBalance), 0);

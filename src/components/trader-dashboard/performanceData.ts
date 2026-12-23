@@ -22,10 +22,10 @@ export function useMyPayouts() {
 /** Performance + trade history of every given account (one request pair per account, cached by react-query). */
 export function useAccountsPerformance(ids: string[]) {
   const perf = useQueries({
-    queries: ids.map((id) => ({ queryKey: ["trading", "performance", id], queryFn: () => api<ApiPerformance>(`/trading/accounts/${id}/performance`), staleTime: 30_000, retry: false })),
+    queries: ids.map((id) => ({ queryKey: ["trading", "performance", id], queryFn: () => api<ApiPerformance>(`/trading/accounts/${id}/performance`), staleTime: 5 * 60_000, retry: false })),
   });
   const trades = useQueries({
-    queries: ids.map((id) => ({ queryKey: ["trading", "trades", id], queryFn: () => api<ApiTradeHistory>(`/trading/accounts/${id}/trades`), staleTime: 30_000, retry: false })),
+    queries: ids.map((id) => ({ queryKey: ["trading", "trades", id], queryFn: () => api<ApiTradeHistory>(`/trading/accounts/${id}/trades`), staleTime: 5 * 60_000, retry: false })),
   });
   return {
     perf: Object.fromEntries(ids.map((id, i) => [id, perf[i].data])) as Record<string, ApiPerformance | undefined>,

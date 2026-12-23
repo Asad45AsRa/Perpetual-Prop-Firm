@@ -57,7 +57,7 @@ export const useAccounts = () =>
   useQuery({ queryKey: ["trading", "accounts"], queryFn: () => api<TradingAccount[]>("/trading/accounts"), staleTime: 30_000 });
 
 export const useAccountRisk = (id: string) =>
-  useQuery({ queryKey: ["trading", "risk", id], queryFn: () => api<AccountRisk>(`/trading/accounts/${id}/risk`), refetchInterval: 15_000 });
+  useQuery({ queryKey: ["trading", "risk", id], queryFn: () => api<AccountRisk>(`/trading/accounts/${id}/risk`), refetchInterval: 60_000 });
 
 /** Sum of confirmed payouts (what "Lifetime Payouts" means). */
 export const useLifetimePayouts = () =>
@@ -85,7 +85,7 @@ export function useSignOut() {
   const router = useRouter();
   const queryClient = useQueryClient();
   return async (endpoint: "/auth/logout" | "/auth/logout-all" = "/auth/logout") => {
-    await api(endpoint, { method: "POST" }).catch(() => {});
+    await api(endpoint, { method: "POST" }).catch(() => { });
     queryClient.clear();
     router.replace("/login");
   };

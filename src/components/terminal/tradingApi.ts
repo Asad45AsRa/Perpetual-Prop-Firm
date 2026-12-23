@@ -342,7 +342,7 @@ export function useAccountStream(accountId: string | null) {
     if (!accountId) return;
     void pull();
     if (socketUp) return;
-    const t = setInterval(() => void pull(), 2000);
+    const t = setInterval(() => void pull(), 10_000);
     return () => clearInterval(t);
   }, [accountId, socketUp, pull]);
 
