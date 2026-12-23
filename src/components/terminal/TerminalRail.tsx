@@ -14,7 +14,7 @@ function RailLink({ item, active }: { item: NavItem; active: boolean }) {
   const glyph = typeof Icon === "string" ? <TraderNavIcon name={Icon} active={active} /> : <Icon aria-hidden className="h-[19px] w-[19px] text-white/50" />;
   const cls = cn(
     "flex h-[44px] w-[44px] items-center justify-center border-l-2 transition-colors",
-    active ? "border-gold-accent bg-[linear-gradient(90deg,rgb(var(--accent)/0.3),rgb(var(--accent)/0))]" : "border-transparent hover:bg-white/[0.03]",
+    active ? "border-[#99804A] bg-[linear-gradient(90deg,rgba(153,128,74,0.3),rgba(153,128,74,0))]" : "border-transparent hover:bg-white/[0.03]",
   );
   if (locked) {
     return (

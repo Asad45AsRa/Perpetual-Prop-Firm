@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Download, Maximize2, Minimize2, Plus, SlidersHorizontal } from "lucide-react";
+import { Download, Plus, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { cancelAllOrders, cancelOrder, closeAllPositions, closePosition, errorText, isLive, useRisk, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
 import {
@@ -329,7 +329,6 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   const [currentOnly, setCurrentOnly] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
   const tableRef = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState(false);
   const [closing, setClosing] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -443,7 +442,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   const grid = { gridTemplateColumns: `repeat(${columns.length}, minmax(max-content, 1fr))` };
 
   return (
-    <section aria-label="Positions and history" className={cn("flex flex-col bg-gold-accent/[0.09]", expanded && "min-h-[880px]")}>
+    <section aria-label="Positions and history" className="flex flex-col bg-gold-accent/[0.09]">
       {confirmDialog}
       <ClosePositionDialog position={closeTarget} onClose={() => setCloseTarget(null)} onConfirm={(size) => onClose(closeTarget!.symbol, size)} />
       <PositionColumnsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
@@ -483,9 +482,6 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
           <button type="button" onClick={downloadCsv} disabled={rows.length === 0} aria-label={`Download ${tab} as CSV`} className="text-white/70 hover:text-white disabled:opacity-30">
             <Download className="h-[16px] w-[16px]" />
           </button>
-          <button type="button" onClick={() => setExpanded((v) => !v)} aria-label={expanded ? "Collapse panel" : "Expand panel"} className="text-white/70 hover:text-white">
-            {expanded ? <Minimize2 className="h-[16px] w-[16px]" /> : <Maximize2 className="h-[16px] w-[16px]" />}
-          </button>
         </div>
       </div>
 
@@ -507,8 +503,8 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       {liveAccount && data && editOrder && tab === "Open orders" && <RestingOrderEditor key={editOrder.id} accountId={liveAccount.id} order={editOrder} onDone={data.refresh} onClose={() => setEditing(null)} />}
 
       {/* One grid for header + rows so columns size to their widest cell and stay aligned; wide tables scroll sideways. */}
-      {/* Collapsed: header + 4 rows (44 + 4 x 57.5 px), the rest scrolls under the pinned header; expanded shows everything */}
-      <div className={cn("flex min-h-0 flex-col overflow-x-auto", expanded ? "flex-1" : "h-[274px] flex-none overflow-y-auto [scrollbar-color:rgb(var(--accent)/0.4)_transparent] [scrollbar-width:thin]")}>
+      {/* Header + 4 rows (44 + 4 x 57.5 px), the rest scrolls under the pinned header */}
+      <div className="flex h-[274px] min-h-0 flex-none flex-col overflow-auto [scrollbar-color:rgb(var(--accent)/0.4)_transparent] [scrollbar-width:thin]">
         <div ref={tableRef} role="table" aria-label={tab} className="grid min-w-full" style={grid}>
           <div role="row" className="contents">
             {columns.map((c, j) => (

@@ -107,7 +107,7 @@ export function Dropdown<T extends string>({
               aria-label={label}
               onKeyDown={onListKey}
               style={{ left: pos.left, top: pos.top, minWidth: pos.minWidth, transform: pos.up ? "translateY(-100%)" : undefined }}
-              className="fixed z-[61] max-h-[240px] overflow-y-auto border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)] [scrollbar-color:rgba(184,151,90,0.4)_transparent] [scrollbar-width:thin]"
+              className="fixed z-[61] max-h-[240px] overflow-y-auto border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent,153_128_74)/0.11),rgb(var(--accent,153_128_74)/0.11)),#0F0F0F] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)] [scrollbar-color:rgb(var(--accent,153_128_74)/0.4)_transparent] [scrollbar-width:thin]"
             >
               {options.map((o) => (
                 <li key={o.value}>

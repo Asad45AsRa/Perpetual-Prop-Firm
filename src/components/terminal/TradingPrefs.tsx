@@ -232,7 +232,7 @@ export function ThemeDialog({ open, onClose }: { open: boolean; onClose: () => v
               aria-label={t.name}
               onClick={() => setPick(t.id)}
               style={{ backgroundColor: t.hex }}
-              className={cn("flex h-[32px] w-[32px] items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white", pick === t.id && "ring-2 ring-white/80 ring-offset-2 ring-offset-[#1E1B15]")}
+              className={cn("flex h-[32px] w-[32px] items-center justify-center rounded-full transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white", pick === t.id && "ring-2 ring-white/80 ring-offset-2 ring-offset-ink")}
             >
               {pick === t.id && <Check aria-hidden className="h-[16px] w-[16px] text-white" strokeWidth={2.5} />}
             </button>

@@ -47,7 +47,7 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
       </button>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+4px)] z-30 w-[182px] border-[0.57px] border-white/[0.06] bg-[#141210] shadow-[0_12px_32px_rgba(0,0,0,0.5)]">
+        <div className="absolute left-0 top-[calc(100%+4px)] z-30 w-[182px] border-[0.57px] border-white/[0.06] [background:linear-gradient(rgb(var(--accent)/0.06),rgb(var(--accent)/0.06)),#0F0F0F] shadow-[0_12px_32px_rgba(0,0,0,0.5)]">
           <div className="flex gap-[6px] p-[9px]">
             {(["active", "inactive"] as const).map((t) => (
               <button

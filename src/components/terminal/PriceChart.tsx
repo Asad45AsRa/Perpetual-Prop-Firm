@@ -63,7 +63,7 @@ function ChartSettings({ disabled, open, setOpen }: { disabled: boolean; open: b
           <div
             role="dialog"
             aria-label="Chart settings"
-            className="absolute bottom-[26px] left-0 z-30 flex w-[230px] flex-col gap-[10px] border border-gold-accent/20 bg-[#1f1c16] p-[12px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+            className="absolute bottom-[26px] left-0 z-30 flex w-[230px] flex-col gap-[10px] border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent,153_128_74)/0.11),rgb(var(--accent,153_128_74)/0.11)),#0F0F0F] p-[12px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
           >
             <p className="text-[12px] text-white">Chart settings</p>
             {SETTINGS.map((s) => (
@@ -101,7 +101,7 @@ function ChartMenu({ at, items, onClose }: { at: { x: number; y: number }; items
   return (
     <>
       <div aria-hidden className="fixed inset-0 z-[60]" onClick={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())} />
-      <ul ref={ref} role="menu" aria-label="Chart actions" style={{ left, top }} className="fixed z-[61] w-[230px] border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+      <ul ref={ref} role="menu" aria-label="Chart actions" style={{ left, top }} className="fixed z-[61] w-[230px] border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent,153_128_74)/0.11),rgb(var(--accent,153_128_74)/0.11)),#0F0F0F] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
         {items.map((it) => (
           <li key={it.label} role="none" className={cn(it.divider && "mt-[4px] border-t border-white/[0.08] pt-[4px]")}>
             <button

@@ -29,7 +29,7 @@ function BookLayoutMenu({ value, onChange }: { value: BookLayout; onChange: (v: 
       {open && (
         <>
           <div aria-hidden className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
-          <ul role="menu" aria-label="Order book layout" onKeyDown={(e) => e.key === "Escape" && setOpen(false)} className="absolute right-[4px] top-[38px] z-30 w-[120px] border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+          <ul role="menu" aria-label="Order book layout" onKeyDown={(e) => e.key === "Escape" && setOpen(false)} className="absolute right-[4px] top-[38px] z-30 w-[120px] border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent,153_128_74)/0.11),rgb(var(--accent,153_128_74)/0.11)),#0F0F0F] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
             {LAYOUTS.map((l) => (
               <li key={l.value} role="none">
                 <button
@@ -80,7 +80,7 @@ function GroupPicker({ options, value, onChange }: { options: string[]; value: s
       {open && (
         <>
           <div aria-hidden className="fixed inset-0 z-20" onClick={() => setOpen(false)} />
-          <ul role="listbox" aria-label="Price grouping" onKeyDown={(e) => e.key === "Escape" && setOpen(false)} className="absolute left-0 top-[36px] z-30 min-w-full border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+          <ul role="listbox" aria-label="Price grouping" onKeyDown={(e) => e.key === "Escape" && setOpen(false)} className="absolute left-0 top-[36px] z-30 min-w-full border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent,153_128_74)/0.11),rgb(var(--accent,153_128_74)/0.11)),#0F0F0F] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
             {options.map((o) => (
               <li key={o}>
                 <button

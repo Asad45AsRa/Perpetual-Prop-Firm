@@ -136,7 +136,7 @@ export const Stat = ({ label, value, big }: { label: string; value: ReactNode; b
   </div>
 );
 
-/** Terminal popup (Figma: #1F1C16 panel, gold/20 border). Native <dialog>: Esc, focus trap and backdrop click close it. */
+/** Terminal popup (Figma: #1F1C16 panel = accent/11% over ink, accent/20 border). Native <dialog>: Esc, focus trap and backdrop click close it. */
 export function Dialog({ open, onClose, label, className, children }: { open: boolean; onClose: () => void; label: string; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -154,7 +154,7 @@ export function Dialog({ open, onClose, label, className, children }: { open: bo
         onClose();
       }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className={cn("m-auto w-[calc(100%-32px)] border border-gold-accent/20 bg-[#1f1c16] p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-[2px]", className)}
+      className={cn("m-auto w-[calc(100%-32px)] border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent)/0.11),rgb(var(--accent)/0.11)),#0F0F0F] p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-[2px]", className)}
     >
       {open && children}
     </dialog>

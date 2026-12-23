@@ -431,7 +431,7 @@ export function OrderForm({
         {kindMenu && (
           <>
             <div aria-hidden className="fixed inset-0 z-20" onClick={() => setKindMenu(false)} />
-            <div role="menu" aria-label="Stop order kind" onKeyDown={(e) => e.key === "Escape" && setKindMenu(false)} className="absolute right-0 top-[42px] z-30 flex w-1/2 flex-col border border-gold-accent/20 bg-[#1f1c16] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
+            <div role="menu" aria-label="Stop order kind" onKeyDown={(e) => e.key === "Escape" && setKindMenu(false)} className="absolute right-0 top-[42px] z-30 flex w-1/2 flex-col border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent,153_128_74)/0.11),rgb(var(--accent,153_128_74)/0.11)),#0F0F0F] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)]">
               {STOP_KINDS.map((k) => (
                 <button
                   key={k}
@@ -481,7 +481,7 @@ export function OrderForm({
               className={cn(
                 "flex h-[38px] items-center justify-center gap-[6px] text-[13px] transition-colors",
                 s === "long" ? "text-trade-long" : "text-trade-short",
-                side === s ? (s === "long" ? "border border-trade-long/40 bg-trade-long/15" : "border border-trade-short/40 bg-trade-short/15") : "hover:bg-white/[0.03]",
+                side === s ? (s === "long" ? "bg-trade-long/15" : "bg-trade-short/15") : "hover:bg-white/[0.03]",
               )}
             >
               {s === "long" ? <ArrowUpRight aria-hidden className="h-[14px] w-[14px]" /> : <ArrowDownRight aria-hidden className="h-[14px] w-[14px]" />}

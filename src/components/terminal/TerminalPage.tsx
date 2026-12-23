@@ -30,7 +30,7 @@ function TerminalNotice({ title, titleClass, children, actions, onDismiss }: { t
   }, [onDismiss]);
   return (
     <div onClick={(e) => e.target === e.currentTarget && onDismiss()} className="fixed inset-0 z-50 flex items-center justify-center bg-ink/70 px-[12px] backdrop-blur-[3px]">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="terminal-notice-title" aria-describedby="terminal-notice-text" className="w-full max-w-[380px] border border-gold-accent/20 bg-[#1E1B15] px-[16px] pb-[16px] pt-[22px] text-center shadow-[0_20px_60px_rgba(0,0,0,0.5)]">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="terminal-notice-title" aria-describedby="terminal-notice-text" className="w-full max-w-[380px] border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent)/0.11),rgb(var(--accent)/0.11)),#0F0F0F] px-[16px] pb-[16px] pt-[22px] text-center shadow-[0_20px_60px_rgba(0,0,0,0.5)]">
         <h2 id="terminal-notice-title" className={cn("text-[22px] leading-tight", titleClass)}>
           {title}
         </h2>
@@ -61,12 +61,25 @@ export function TerminalPage() {
   useHotkey("k", () => setMarketOpen(true), { mod: true });
   const [{ bookLayout, theme }] = useTradingPrefs();
   const themeStyle = themeVars(theme) as CSSProperties;
+  // Also on <html> while the terminal is open: menus portalled to <body> (Dropdown) pick up the theme too
+  useEffect(() => {
+    const root = document.documentElement;
+    const vars = Object.entries(themeVars(theme));
+    for (const [k, v] of vars) root.style.setProperty(k, v);
+    return () => vars.forEach(([k]) => root.style.removeProperty(k));
+  }, [theme]);
   // Real accounts from the backend. Until they load (or when nobody is signed in) the demo accounts stay, exactly as before.
   const { metas, status } = useTradingAccounts();
   const liveMode = status === "ready" && metas.length > 0;
   const noAccount = status === "ready" && metas.length === 0;
   // Which notice was closed (by clicking outside / Esc): "none" for the no-account card, else the breached account id. Reload shows it again.
   const [dismissed, setDismissed] = useState<string | null>(null);
+  // The notices wait a moment after the terminal opens, so the trader sees the terminal first
+  const [noticeReady, setNoticeReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setNoticeReady(true), 2000);
+    return () => clearTimeout(t);
+  }, []);
   const selectedId = liveMode ? (metas.find((a) => a.id === accountId)?.id ?? metas[0].id) : null;
   const stream = useAccountStream(selectedId);
   const risk = useRisk(selectedId);
@@ -85,8 +98,8 @@ export function TerminalPage() {
   const market = markets.find((m) => m.symbol === symbol) ?? markets[0];
   const account = accounts.find((a) => a.id === (selectedId ?? accountId)) ?? accounts[0];
   const live: LiveAccount | null = isLive(account) ? account : null;
-  const showNoAccount = noAccount && dismissed !== "none";
-  const showBreached = !noAccount && !!live?.breached && dismissed !== live.id;
+  const showNoAccount = noticeReady && noAccount && dismissed !== "none";
+  const showBreached = noticeReady && !noAccount && !!live?.breached && dismissed !== live.id;
   const dismiss = () => setDismissed(noAccount ? "none" : (live?.id ?? null));
   // Chart B / S markers: executions of the selected account on the selected market only
   const chartFills = useChartFills(selectedId, market?.symbol ?? "", stream.fills, stream.socketUp);
