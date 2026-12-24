@@ -3,16 +3,16 @@ import { OTP_LENGTH, PLATFORMS } from "./constants";
 
 export const welcomeSchema = z.object({
   email: z.string().trim().min(1, "Email is required").email("Enter a valid email"),
-  // Plain string (not z.enum) so the form can start on the empty placeholder option.
+  // Plain string (not z.enum) so the form can start on the empty placeholder option. Optional: "" is valid.
   platform: z
     .string()
-    .refine((v) => (PLATFORMS as readonly string[]).includes(v), "Select your platform"),
+    .refine((v) => v === "" || (PLATFORMS as readonly string[]).includes(v), "Select a valid platform"),
+  // Not asked on the first step anymore, so an empty value is valid.
   handle: z
     .string()
     .trim()
-    .min(1, "Username is required")
     .max(30, "Username is too long")
-    .regex(/^@?[A-Za-z0-9._]+$/, "Only letters, numbers, dots and underscores"),
+    .regex(/^@?[A-Za-z0-9._]*$/, "Only letters, numbers, dots and underscores"),
 });
 export type WelcomeValues = z.infer<typeof welcomeSchema>;
 

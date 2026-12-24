@@ -4,8 +4,10 @@ import { useState } from "react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/components/terminal/tradingApi";
+import { DEFAULT_AVATAR } from "@/components/trader-dashboard/traderApi";
 import { DASH_ASSETS, REFERRAL_FILTERS, REFERRALS_PAGE_SIZE, type ReferralFilter } from "../data";
 import { shortDay, usd, useReferrals, type AffReferral } from "../affiliateApi";
+import { Avatar } from "../Leaderboard";
 import { Panel, PanelNote, StatusChip } from "../Panel";
 
 // Same column split as the Overview "Recent referrals" table, stretched to the full width.
@@ -47,7 +49,8 @@ export function ReferralsTable() {
       </div>
 
       {/* Tablet / laptop: table */}
-      <table className="mt-[22px] hidden w-full border-separate border-spacing-0 text-left sm:table">
+      <div className="mt-[22px] hidden sm:block">
+      <table className="w-full border-separate border-spacing-0 text-left">
         <thead>
           <tr className={cn(COLS, "h-[37px] text-[12px] leading-[1.3] text-white/30")}>
             <th className="font-normal">User</th>
@@ -60,7 +63,7 @@ export function ReferralsTable() {
           {visible.map((r) => (
             <tr key={r.id} className={cn(COLS, "h-[45px] bg-white/[0.03] text-[14px] leading-normal text-white")}>
               <td className="flex min-w-0 items-center gap-[7px]">
-                <span aria-hidden className="h-[25px] w-[25px] shrink-0 rounded-full bg-white/30" />
+                <Avatar src={r.avatar ?? DEFAULT_AVATAR} />
                 <span className="truncate">{r.user}</span>
               </td>
               <td>{shortDay(r.date)}</td>
@@ -72,6 +75,7 @@ export function ReferralsTable() {
           ))}
         </tbody>
       </table>
+      </div>
 
       {/* Mobile: one card per referral */}
       <ul className="mt-[16px] flex flex-col gap-[9px] sm:hidden">
@@ -79,7 +83,7 @@ export function ReferralsTable() {
           <li key={r.id} className="bg-white/[0.03] px-[14px] py-[12px] text-[14px] leading-normal text-white">
             <div className="flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-[7px]">
-                <span aria-hidden className="h-[25px] w-[25px] shrink-0 rounded-full bg-white/30" />
+                <Avatar src={r.avatar ?? DEFAULT_AVATAR} />
                 <span className="truncate">{r.user}</span>
               </span>
               <Status r={r} />
@@ -112,7 +116,7 @@ export function ReferralsTable() {
 
 function Status({ r }: { r: AffReferral }) {
   return (
-    <StatusChip tone={r.status === "Pending" ? "amber" : "green"} className="h-[22px] text-[12px] leading-normal sm:text-[14px]">
+    <StatusChip tone={r.status === "Pending" ? "amber" : r.status === "Inactive" ? "muted" : "green"} className="h-[22px] text-[12px] leading-normal sm:text-[14px]">
       {r.status}
     </StatusChip>
   );

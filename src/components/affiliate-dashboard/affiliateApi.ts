@@ -12,7 +12,7 @@ import { formatUsd } from "./data";
 export type LevelName = "AXIS" | "ONYX" | "APEX";
 export type RangeKey = "all" | "7d" | "30d" | "90d";
 
-export type AffReferral = { id: string; user: string; date: string; status: "Active" | "Pending"; commission: string };
+export type AffReferral = { id: string; user: string; avatar: string | null; date: string; status: "Active" | "Pending" | "Inactive"; commission: string };
 
 export type Overview = {
   profile: { username: string | null; avatar: string | null; referralCode: string; referralLink: string; status: string; level: LevelName; levelNumber: number };
@@ -55,7 +55,7 @@ export type Leaderboard = {
   you: BoardEntry;
 };
 
-export type ReferralPage = { items: AffReferral[]; total: number; page: number; pageSize: number; counts: { all: number; active: number; pending: number } };
+export type ReferralPage = { items: AffReferral[]; total: number; page: number; pageSize: number; counts: { all: number; active: number; pending: number; inactive: number } };
 export type ReferralLink = { code: string; link: string; clicks: number; signups: number; conversionRate: number };
 
 export type CommissionSummary = {

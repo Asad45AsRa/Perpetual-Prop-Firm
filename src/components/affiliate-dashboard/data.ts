@@ -85,7 +85,7 @@ export type StatCardData = {
 export const EARNING_RANGES = ["All", "7d", "30d", "90d"] as const;
 export type EarningRange = (typeof EARNING_RANGES)[number];
 
-export const REFERRAL_FILTERS = ["All", "Active", "Pending"] as const;
+export const REFERRAL_FILTERS = ["All", "Active", "Pending", "Inactive"] as const;
 export type ReferralFilter = (typeof REFERRAL_FILTERS)[number];
 export const REFERRALS_PAGE_SIZE = 6;
 
@@ -99,4 +99,3 @@ export type PayoutFilter = (typeof PAYOUT_FILTERS)[number];
 
 export const formatUsd = (n: number) =>
   n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
-

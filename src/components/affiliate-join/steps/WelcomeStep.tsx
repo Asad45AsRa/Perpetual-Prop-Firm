@@ -43,7 +43,7 @@ export function WelcomeStep({ defaultValues, onSubmit, onGoogle }: Props) {
           />
           <SelectField
             id="platform"
-            label="Select your platform"
+            label="Platform (optional)"
             placeholder="Select here"
             options={PLATFORMS}
             isEmpty={!watch("platform")}
@@ -51,16 +51,6 @@ export function WelcomeStep({ defaultValues, onSubmit, onGoogle }: Props) {
             {...register("platform")}
           />
         </div>
-        <TextField
-          id="handle"
-          label="Enter your username for the selected platform"
-          placeholder="Enter your username"
-          autoComplete="off"
-          className="mt-[17px]"
-          error={errors.handle?.message}
-          {...register("handle")}
-        />
-
         <GoldButton type="submit" className="mt-[19px]">
           Continue
         </GoldButton>

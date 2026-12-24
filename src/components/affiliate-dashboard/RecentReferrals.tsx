@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { errorText } from "@/components/terminal/tradingApi";
+import { DEFAULT_AVATAR } from "@/components/trader-dashboard/traderApi";
 import { AFFILIATE_BASE } from "./data";
 import { shortDay, usd, useOverview } from "./affiliateApi";
+import { Avatar } from "./Leaderboard";
 import { Panel, PanelNote, PanelTitle, StatusChip } from "./Panel";
 
 // Figma columns inside the 575px row: user @15, date @212, status @348, commission @488.
@@ -40,12 +42,12 @@ export function RecentReferrals() {
             {rows.map((r) => (
               <tr key={r.id} className={cn(COLS, "h-[45px] bg-white/[0.03] text-[14px] leading-normal text-white backdrop-blur-[5px]")}>
                 <td className="flex items-center gap-[7px]">
-                  <span aria-hidden className="h-[25px] w-[25px] shrink-0 rounded-full bg-white/30" />
+                  <Avatar src={r.avatar ?? DEFAULT_AVATAR} />
                   {r.user}
                 </td>
                 <td>{shortDay(r.date)}</td>
                 <td>
-                  <StatusChip tone={r.status === "Pending" ? "amber" : "green"} className="h-[22px] text-[14px] leading-normal">{r.status}</StatusChip>
+                  <StatusChip tone={r.status === "Pending" ? "amber" : r.status === "Inactive" ? "muted" : "green"} className="h-[22px] text-[14px] leading-normal">{r.status}</StatusChip>
                 </td>
                 <td>{usd(r.commission)}</td>
               </tr>

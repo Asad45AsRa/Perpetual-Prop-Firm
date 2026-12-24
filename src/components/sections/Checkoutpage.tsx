@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, api } from "@/lib/api";
 import { errorText } from "@/components/terminal/tradingApi";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { storeReferralCode } from "../../lib/referral";
 import { Dropdown } from "@/components/ui/Dropdown";
 import {
   LuArrowUpRight,
@@ -323,6 +324,20 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
     opt(q.get("split"), PROFIT_SPLITS, setProfitSplit);
   }, []);
 
+  // Visitors from a referral link (/ref/<CODE> -> /?ref=<CODE>): keep the code, count the click, scroll to this section
+  const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (embedded) return;
+    const ref = (new URLSearchParams(window.location.search).get("ref") ?? "").trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{1,32}$/.test(ref)) return;
+    storeReferralCode(ref);
+    // Click tracking must never block the visitor
+    void api("/affiliates/clicks", { method: "POST", body: { code: ref } }).catch(() => undefined);
+    // Short delay so the sections above have taken their height
+    const t = setTimeout(() => sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 700);
+    return () => clearTimeout(t);
+  }, [embedded]);
+
   const plan = PLANS.find((p) => p.id === planId)!;
   const isCustom = planId === "custom";
   // Custom par dropdowns ki values, baqi plans par un ki apni fixed rules
@@ -443,7 +458,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
   return (
     <Root className={embedded ? "text-foreground" : "min-h-screen pt-[120px] text-foreground max-md:mt-2 "}>
       {/* Figma: 1440 frame, 80px side padding */}
-      <section className={cn("relative isolate w-full", embedded ? "" : "px-6 pb-24 pt-11 sm:px-6 lg:px-20")}>
+      <section ref={sectionRef} className={cn("relative isolate w-full scroll-mt-[90px]", embedded ? "" : "px-6 pb-24 pt-11 sm:px-6 lg:px-20")}>
         {!embedded && (
           <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-x-clip">
             <LeftGlow

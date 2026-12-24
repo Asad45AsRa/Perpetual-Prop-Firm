@@ -18,9 +18,9 @@ export const startEmail = (email: string, referralCode?: string) =>
     body: { email, portal: "TRADER", ...(referralCode ? { referralCode } : {}) },
   });
 
-// Affiliate sign-up / sign-in (/affiliates/join): portal AFFILIATE needs the social platform and handle.
+// Affiliate sign-up / sign-in (/affiliates/join): the social platform and handle are optional.
 export const startAffiliateEmail = (email: string, platform: string, handle: string) =>
-  api<{ ok: true }>("/auth/email/start", { method: "POST", body: { email, portal: "AFFILIATE", platform, handle } });
+  api<{ ok: true }>("/auth/email/start", { method: "POST", body: { email, portal: "AFFILIATE", ...(platform ? { platform } : {}), ...(handle ? { handle } : {}) } });
 
 // Google button: the backend verifies the Firebase token and emails the 6-digit code.
 export const startGoogle = (credential: string, portal: "TRADER" | "AFFILIATE", referralCode?: string) =>

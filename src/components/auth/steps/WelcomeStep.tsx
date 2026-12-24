@@ -1,8 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import Image from "next/image";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { getStoredReferralCode } from "@/lib/referral";
 import { ASSET_DIR } from "../constants";
 import { welcomeSchema, type WelcomeValues } from "../schemas";
 import { OnboardingCard } from "../OnboardingCard";
@@ -23,11 +25,19 @@ export function WelcomeStep({ defaultValues, onSubmit, onGoogle, serverError }: 
   const {
     register,
     handleSubmit,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<WelcomeValues>({
     resolver: zodResolver(welcomeSchema),
     defaultValues: { email: "", referral: "", ...defaultValues },
   });
+
+  // Prefill the code saved from a referral link
+  useEffect(() => {
+    const code = getStoredReferralCode();
+    if (code && !getValues("referral")) setValue("referral", code);
+  }, [getValues, setValue]);
 
   return (
     <OnboardingCard title="Welcome to Perpeye" subtitle="Sign in or create an account below">

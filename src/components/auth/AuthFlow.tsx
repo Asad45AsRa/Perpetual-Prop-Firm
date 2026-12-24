@@ -7,6 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api";
 import { getGoogleAccount } from "@/lib/firebase";
+import { getStoredReferralCode } from "@/lib/referral";
 import { resendEmail, saveProfile, startGoogle, startEmail, usernameAvailable, verifyEmail } from "./authApi";
 import { AUTH_REDIRECT_ROUTE } from "./constants";
 import type { AvatarValues, CodeValues, UsernameValues, WelcomeValues } from "./schemas";
@@ -91,7 +92,7 @@ export function AuthFlow() {
   const onGoogle = () =>
     void run(async () => {
       const google = await getGoogleAccount();
-      const { email } = await startGoogle(google.idToken, "TRADER");
+      const { email } = await startGoogle(google.idToken, "TRADER", getStoredReferralCode() || undefined);
       emailRef.current = email;
       next({ email, username: google.username });
     });

@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Dev-only "N" badge: keep it off the dashboard sidebar.
   devIndicators: { position: "bottom-right" },
+  // Referral link (/ref/<CODE>) opens the home page; the code is handled by the challenge section there.
+  async redirects() {
+    return [{ source: "/ref/:code", destination: "/?ref=:code", permanent: false }];
+  },
 };
 
 export default nextConfig;
