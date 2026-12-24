@@ -60,7 +60,7 @@ export function PnlChart() {
 
   // Group of the trader's real accounts (no demo); their daily net trading results are added together
   const accounts = useAccounts().data ?? [];
-  const options = GROUP_OPTIONS.filter((o) => o.value !== "inactive");
+  const options = GROUP_OPTIONS;
   const selected = accountsInGroup(accounts, account);
   const ids = selected.map((a) => a.id);
   const { perf, loading } = useAccountsPerformance(accountsInGroup(accounts, "all").map((a) => a.id));

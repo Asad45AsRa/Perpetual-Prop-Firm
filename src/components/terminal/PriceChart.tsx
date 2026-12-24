@@ -541,7 +541,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
 
   return (
     // Full screen: the see-through panel tint would sit on the black browser backdrop, so use a solid colour.
-    <section ref={panel} aria-label="Price chart" className="relative flex h-[449px] flex-col bg-gold-accent/[0.09] [&:fullscreen]:bg-[#16140f]">
+    <section ref={panel} aria-label="Price chart" className="relative flex h-[449px] flex-col bg-gold-accent/[0.09] [&:fullscreen]:[background:linear-gradient(rgb(var(--accent)/0.09),rgb(var(--accent)/0.09)),#0F0F0F]">
       {/* Toolbar */}
       <div className="flex h-[47px] shrink-0 items-center gap-[12px] overflow-x-auto px-[16px] text-[12px] text-white/50 [scrollbar-width:none]">
         <div role="radiogroup" aria-label="Interval" className="flex items-center gap-[10px]">

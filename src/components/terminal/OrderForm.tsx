@@ -154,12 +154,15 @@ export function OrderForm({
   market,
   onChanged,
   pickedPrice = null,
+  pickedSide = null,
 }: {
   account: TerminalAccount | LiveAccount;
   market: Market;
   onChanged?: () => void;
   /** Price clicked in the order book: becomes the limit price. */
   pickedPrice?: { price: number; n: number; symbol: string; size?: number } | null;
+  /** Long / Short tapped outside the form (mobile quick buttons): selects that side. */
+  pickedSide?: { side: Side; n: number } | null;
 }) {
   const [tab, setTab] = useState<Tab>("Market");
   const [kind, setKind] = useState<StopKind>("Stop Market");
@@ -172,7 +175,13 @@ export function OrderForm({
   const [postOnly, setPostOnly] = useState(false);
   const [leverageOpen, setLeverageOpen] = useState(false);
   const [marginOpen, setMarginOpen] = useState(false);
-  const [side, setSide] = useState<Side>("long");
+  const [side, setSide] = useState<Side>(pickedSide?.side ?? "long");
+  const handledSide = useRef(pickedSide?.n ?? 0);
+  useEffect(() => {
+    if (!pickedSide || pickedSide.n === handledSide.current) return;
+    handledSide.current = pickedSide.n;
+    setSide(pickedSide.side);
+  }, [pickedSide]);
   useHotkey("b", () => setSide("long"));
   useHotkey("s", () => setSide("short"));
   const [unit, setUnit] = useState<Unit>("base");
@@ -410,7 +419,7 @@ export function OrderForm({
   return (
     <section aria-label="Place order" className="flex flex-col bg-gold-accent/[0.09] pb-[20px]">
       {/* Order type tabs across the top of the panel (Figma: Market | Limit | Stop ▾); the Stop tab opens Stop Market / Stop Limit */}
-      <div role="tablist" aria-label="Order type" className="relative grid grid-cols-3">
+      <div role="tablist" aria-label="Order type" className="relative grid grid-cols-3 bg-gold-accent/10">
         {(["Market", "Limit", "Stop"] as const).map((t) => (
           <button
             key={t}
@@ -422,7 +431,7 @@ export function OrderForm({
               setTab(t);
               setKindMenu(t === "Stop" ? !kindMenu : false);
             }}
-            className={cn("flex h-[42px] items-center justify-center gap-[4px] border-b text-[13px] transition-colors", tab === t ? "border-gold-accent bg-gold-accent/[0.06] text-gold-accent" : "border-white/[0.08] text-white/60 hover:text-white")}
+            className={cn("flex h-[42px] items-center justify-center gap-[4px] border-b text-[13px] transition-colors", tab === t ? "border-gold-accent text-gold-accent" : "border-white/[0.06] text-white/60 hover:text-white")}
           >
             {t}
             {t === "Stop" && <ChevronDown aria-hidden className="h-[12px] w-[12px]" />}

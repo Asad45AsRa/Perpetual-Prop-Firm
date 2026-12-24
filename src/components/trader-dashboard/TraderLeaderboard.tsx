@@ -59,9 +59,9 @@ export function TraderLeaderboard({ page }: { page?: boolean }) {
     <Panel className="flex flex-col pb-[16px]">
       <LeaderboardHeader period={period} podium={podium} large={page} />
 
-      {/* Six columns don't fit a phone: the table scrolls sideways inside the card. */}
-      <div className="overflow-x-auto [scrollbar-width:thin]">
-        <div className={page ? "min-w-[560px]" : "min-w-[400px]"}>
+      {/* Six columns do not fit a phone: the table scrolls sideways. Card min width = fixed columns + gaps + padding (444px), so row lines reach the last column. */}
+      <div className="overflow-x-auto">
+        <div className={page ? "min-w-[560px]" : "min-w-[444px]"}>
           <div className={cn(cols, "h-[42px] bg-ink px-[12px] text-[11px] leading-[1.3] text-white/30")}>
             <span>Rank</span>
             <span>Trader</span>

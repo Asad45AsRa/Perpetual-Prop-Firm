@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Download, Plus, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Download, Plus, Share2, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { cancelAllOrders, cancelOrder, closeAllPositions, closePosition, errorText, isLive, useRisk, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
 import {
@@ -23,8 +23,8 @@ import {
 import { Checkbox, MarketIcon } from "./ui";
 import { ProtectionEditor, RestingOrderEditor } from "./OrderEditor";
 import { PositionColumnsDialog, useConfirm, useTradingPrefs } from "./TradingPrefs";
-import { ClosePositionDialog } from "./ClosePositionDialog";
-import { ShareTradeDialog } from "./ShareTradeDialog";
+import { CloseAllDialog, ClosePositionDialog } from "./ClosePositionDialog";
+import { ShareTradeDialog, type ShareTrade } from "./ShareTradeDialog";
 
 type Column = { label: string; className?: string; header?: ReactNode };
 
@@ -61,7 +61,7 @@ const finalStatus = (o: ApiOrder) =>
   o.status === "FILLED" ? "Filled" : o.status === "REJECTED" ? "Rejected" : o.status === "CANCELED" ? (o.lifecycle === "EXPIRED" || o.cancelReason === "EXPIRED" ? "Expired" : "Cancelled") : o.status === "PARTIALLY_FILLED" ? "Partial" : "Open";
 
 type Editing = { kind: "position"; symbol: string } | { kind: "order"; id: string } | null;
-type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; onCloseAll: () => void; canceling: string | null; onCancel: (orderId: string) => void; onEdit: (e: Editing) => void; riskRoom: number | null; onShare: (f: ApiFill) => void };
+type Live = { data: PanelData; symbol: string | null; closing: string | null; onClose: (symbol: string) => void; onCloseAll: () => void; canceling: string | null; onCancel: (orderId: string) => void; onEdit: (e: Editing) => void; riskRoom: number | null; onShare: (f: ApiFill) => void; onSharePosition: (p: ApiPosition, returnPct: number) => void };
 
 /**
  * Price at which this position alone would use up the account's remaining loss room (equity down to the loss-limit floor),
@@ -75,7 +75,7 @@ function lossLimitPrice(p: ApiPosition, room: number | null): string {
   return price > 0 ? fmtNum(price) : "—";
 }
 
-function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAll, canceling, onCancel, onEdit, riskRoom, onShare }: Live): { columns: Column[]; rows: ReactNode[][] } {
+function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAll, canceling, onCancel, onEdit, riskRoom, onShare, onSharePosition }: Live): { columns: Column[]; rows: ReactNode[][] } {
   const keep = <T extends { symbol: string }>(rows: T[]) => (symbol ? rows.filter((r) => r.symbol === symbol) : rows);
   const typeOfOrder = new Map(data.history.map((o) => [o.id, ORDER_TYPE[o.type]]));
   switch (tab) {
@@ -123,7 +123,12 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAl
             p.liquidationPrice ? fmtNum(Number(p.liquidationPrice)) : "—",
             lossLimitPrice(p, riskRoom),
             <span key="p" className="flex flex-col leading-[1.3]">
-              <span className={pnl < 0 ? "text-trade-short" : pnl > 0 ? "text-trade-long" : "text-white"}>{fmtUsd(pnl)}</span>
+              <span className="flex items-center gap-[6px]">
+                <span className={pnl < 0 ? "text-trade-short" : pnl > 0 ? "text-trade-long" : "text-white"}>{fmtUsd(pnl)}</span>
+                <button type="button" onClick={() => onSharePosition(p, roe)} aria-label={`Share ${p.symbol} position`} className="text-white/50 hover:text-white">
+                  <Share2 aria-hidden className="h-[13px] w-[13px]" />
+                </button>
+              </span>
               <span className="text-[11px] text-white/50">
                 {roe >= 0 ? "+" : ""}
                 {roe.toFixed(2)}%
@@ -345,9 +350,22 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   useEffect(() => setNotice(null), [tab]);
   // Close opens the "how much" popup; the popup sends the size (undefined = the whole position) and shows any error itself.
   const [closeTarget, setCloseTarget] = useState<ApiPosition | null>(null);
-  const [shareFill, setShareFill] = useState<ApiFill | null>(null);
+  // Card data is a snapshot taken on click, so live updates do not redraw the card while it is open
+  const [shareTrade, setShareTrade] = useState<ShareTrade | null>(null);
   const accountLabel = account?.details ?? "Perpeye";
-  const shareTrade = useMemo(() => shareFill && { symbol: shareFill.symbol, side: shareFill.side, price: Number(shareFill.price), size: Number(shareFill.size), fee: Number(shareFill.fee), realizedPnl: Number(shareFill.realizedPnl), createdAt: shareFill.createdAt, accountLabel: accountLabel }, [shareFill, accountLabel]);
+  const shareFill = (f: ApiFill) => setShareTrade({ symbol: f.symbol, side: f.side, price: Number(f.price), size: Number(f.size), fee: Number(f.fee), realizedPnl: Number(f.realizedPnl), createdAt: f.createdAt, accountLabel });
+  const sharePosition = (p: ApiPosition, returnPct: number) =>
+    setShareTrade({
+      symbol: p.symbol,
+      side: p.side === "LONG" ? "BUY" : "SELL",
+      price: Number(p.entryPrice),
+      size: Number(p.size),
+      fee: 0,
+      realizedPnl: 0,
+      createdAt: p.openedAt ?? new Date().toISOString(),
+      accountLabel,
+      open: { mark: Number(p.markPrice), unrealizedPnl: Number(p.unrealizedPnl), returnPct },
+    });
   const onClose = async (sym: string, size?: string) => {
     if (!liveAccount) return;
     setClosing(sym);
@@ -385,16 +403,18 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       setCanceling(null);
     }
   };
-  const onCloseAll = async () => {
-    if (!liveAccount) return;
+  const [closeAllOpen, setCloseAllOpen] = useState(false);
+  // Runs from the Close all popup; returns the positions that did not close (shown in the popup), or null
+  const runCloseAll = async (): Promise<string | null> => {
+    if (!liveAccount) return null;
     setNotice(null);
     try {
       const res = await closeAllPositions(liveAccount.id);
       const failed = res.results.filter((r) => r.error);
-      if (failed.length) setNotice(`Not closed: ${failed.map((f) => `${f.symbol} (${f.error?.message})`).join("; ")}`);
       data?.refresh();
+      return failed.length ? `Not closed: ${failed.map((f) => `${f.symbol} (${f.error?.message})`).join("; ")}` : null;
     } catch (e) {
-      setNotice(errorText(e));
+      return errorText(e);
     }
   };
   const onCancelAll = async () => {
@@ -415,7 +435,10 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   };
   const risk = useRisk(liveAccount?.id ?? null).data;
   const riskRoom = risk?.riskRoom != null && Number.isFinite(Number(risk.riskRoom)) ? Number(risk.riskRoom) : null;
-  const built = data ? liveTable(tab, { data, symbol: currentOnly ? (current?.symbol ?? null) : null, closing, onClose: (sym) => setCloseTarget(data.positions.find((p) => p.symbol === sym) ?? null), onCloseAll: () => void onCloseAll(), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing, riskRoom, onShare: setShareFill }) : tableFor(tab);
+  // Positions tab on phones / tablets: cards (null = no live positions, so the table and its empty state show)
+  const shownPositions = data ? (currentOnly && current ? data.positions.filter((p) => p.symbol === current.symbol) : data.positions) : [];
+  const cardPositions = tab === "Positions" && shownPositions.length > 0 ? shownPositions : null;
+  const built = data ? liveTable(tab, { data, symbol: currentOnly ? (current?.symbol ?? null) : null, closing, onClose: (sym) => setCloseTarget(data.positions.find((p) => p.symbol === sym) ?? null), onCloseAll: () => setCloseAllOpen(true), canceling, onCancel: (id) => void onCancelOne(id), onEdit: setEditing, riskRoom, onShare: shareFill, onSharePosition: sharePosition }) : tableFor(tab);
   // Optional Positions columns from the gear popup
   const hidden = new Set(tab === "Positions" ? [!prefs.colValue && "Position value", !prefs.colMargin && "Margin", !prefs.colLossLimit && "Loss-limit price"].filter(Boolean) : []);
   const keepCol = built.columns.map((c) => !hidden.has(c.label));
@@ -444,11 +467,22 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
   return (
     <section aria-label="Positions and history" className="flex flex-col bg-gold-accent/[0.09]">
       {confirmDialog}
+      {liveAccount && data && (
+        <CloseAllDialog
+          open={closeAllOpen}
+          accountId={liveAccount.id}
+          positions={data.positions} // the API closes every position on the account, whatever the market filter
+          fills={data.fills}
+          funding={data.funding}
+          onClose={() => setCloseAllOpen(false)}
+          onConfirm={runCloseAll}
+        />
+      )}
       <ClosePositionDialog position={closeTarget} onClose={() => setCloseTarget(null)} onConfirm={(size) => onClose(closeTarget!.symbol, size)} />
       <PositionColumnsDialog open={prefsOpen} onClose={() => setPrefsOpen(false)} />
       <ShareTradeDialog
         trade={shareTrade}
-        onClose={() => setShareFill(null)}
+        onClose={() => setShareTrade(null)}
       />
       <div className="flex h-[45px] shrink-0 items-center border-b border-white/[0.06]">
         <div role="tablist" aria-label="Positions" className="flex h-full min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
@@ -503,8 +537,70 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
       {liveAccount && data && editOrder && tab === "Open orders" && <RestingOrderEditor key={editOrder.id} accountId={liveAccount.id} order={editOrder} onDone={data.refresh} onClose={() => setEditing(null)} />}
 
       {/* One grid for header + rows so columns size to their widest cell and stay aligned; wide tables scroll sideways. */}
+      {/* Phones / tablets: open positions as cards instead of the wide table */}
+      {cardPositions && (
+        <div className="flex flex-col gap-[10px] p-[10px] lg:hidden">
+          <div className="flex justify-end">
+            <button type="button" onClick={() => setCloseAllOpen(true)} className="text-[12px] text-white/60 hover:text-trade-short">
+              Close all
+            </button>
+          </div>
+          {cardPositions.map((p) => {
+            const pnl = Number(p.unrealizedPnl);
+            const margin = Number(p.margin);
+            const roe = margin > 0 ? (pnl / margin) * 100 : 0;
+            const long = p.side === "LONG";
+            const exits = data!.orders.filter((o) => o.symbol === p.symbol && (o.type === "TAKE_PROFIT" || o.type === "STOP_LOSS") && o.triggerPrice);
+            return (
+              <article key={p.id} aria-label={`${p.symbol} position`} className="border border-white/[0.06] bg-black/20 p-[14px]">
+                <div className="flex items-center gap-[10px]">
+                  <MarketCell symbol={p.symbol} />
+                  <span className={cn("px-[8px] py-[4px] text-[12px]", long ? "bg-trade-long/15 text-trade-long" : "bg-trade-short/15 text-trade-short")}>
+                    {long ? "Long" : "Short"} {p.leverage}×
+                  </span>
+                </div>
+                <p className="mt-[14px] text-[12px] text-white/50">Unrealized P&amp;L</p>
+                <div className="mt-[4px] flex items-baseline gap-[8px]">
+                  <span className={cn("text-[26px] leading-none", pnl < 0 ? "text-trade-short" : pnl > 0 ? "text-trade-long" : "text-white")}>{fmtUsd(pnl)}</span>
+                  <span className={cn("text-[12px]", roe < 0 ? "text-trade-short" : "text-trade-long")}>
+                    {roe >= 0 ? "+" : ""}
+                    {roe.toFixed(2)}%
+                  </span>
+                  <button type="button" onClick={() => sharePosition(p, roe)} aria-label={`Share ${p.symbol} position`} className="text-white/50 hover:text-white">
+                    <Share2 aria-hidden className="h-[14px] w-[14px]" />
+                  </button>
+                </div>
+                <dl className="mt-[14px] grid grid-cols-3 gap-[8px] text-[12px]">
+                  {[
+                    ["Entry", fmtNum(Number(p.entryPrice))],
+                    ["Mark", fmtNum(Number(p.markPrice))],
+                    ["Est. liquidation", p.liquidationPrice ? fmtNum(Number(p.liquidationPrice)) : "—"],
+                    ["Size", fmtNum(Number(p.size), 5)],
+                    ["Value", fmtUsd(Number(p.notional))],
+                    ["Margin", fmtUsd(margin)],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="text-white/50">{k}</dt>
+                      <dd className="mt-[2px] text-white">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="mt-[14px] grid grid-cols-2 gap-[8px]">
+                  <button type="button" onClick={() => setEditing({ kind: "position", symbol: p.symbol })} className="flex h-[46px] flex-col items-center justify-center border border-white/10 text-[13px] text-white hover:bg-white/[0.04]">
+                    TP / SL
+                    <span className="text-[11px] text-gold-accent">{exits.length ? `${exits.length} active` : "Add protection"}</span>
+                  </button>
+                  <button type="button" disabled={closing === p.symbol} onClick={() => setCloseTarget(p)} className="h-[46px] bg-white/[0.06] text-[13px] text-white hover:bg-white/10 disabled:opacity-50">
+                    {closing === p.symbol ? "Closing…" : "Close position"}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
       {/* Header + 4 rows (44 + 4 x 57.5 px), the rest scrolls under the pinned header */}
-      <div className="flex h-[274px] min-h-0 flex-none flex-col overflow-auto [scrollbar-color:rgb(var(--accent)/0.4)_transparent] [scrollbar-width:thin]">
+      <div className={cn("flex h-[274px] min-h-0 flex-none flex-col overflow-auto", cardPositions && "max-lg:hidden")}>
         <div ref={tableRef} role="table" aria-label={tab} className="grid min-w-full" style={grid}>
           <div role="row" className="contents">
             {columns.map((c, j) => (

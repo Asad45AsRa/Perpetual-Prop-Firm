@@ -25,3 +25,27 @@ body {
 
   
 }
+/* Every scrollbar on the site: the sidebar active-item gold gradient (white -> gold).
+   Chromium / Safari use the pseudo-elements; setting scrollbar-color/width there would switch them off,
+   so Firefox (no gradient support) gets a solid gold via @supports. Elements may still hide theirs
+   with [scrollbar-width:none]. */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffffff 0%, #f1e8d0 45%, #c9b27a 100%);
+}
+::-webkit-scrollbar-thumb:horizontal {
+  background: linear-gradient(90deg, #ffffff 0%, #f1e8d0 45%, #c9b27a 100%);
+}
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c9b27a transparent;
+  }
+}

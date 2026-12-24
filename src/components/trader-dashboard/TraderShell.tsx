@@ -62,7 +62,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         </button>
         <div className="min-w-0">
           <h1 className="text-[28px] font-normal leading-[35px] tracking-[-0.7px] text-white sm:text-[35px]">{header.title}</h1>
-          <p className="mt-[8px] text-[14px] leading-[1.3] text-white/50">{header.subtitle}</p>
+          <p className="mt-[8px] text-[14px] leading-[1.3] text-white/50 max-sm:hidden">{header.subtitle}</p>
         </div>
       </div>
 

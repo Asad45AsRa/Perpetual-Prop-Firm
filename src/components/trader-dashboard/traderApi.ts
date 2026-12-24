@@ -98,17 +98,15 @@ export const displayName = (u?: MeUser) => u?.username ?? u?.email.split("@")[0]
 export const isActiveAccount = (a: TradingAccount) => a.status === "ACTIVE" || a.status === "PASS_CANDIDATE";
 
 /** Dashboard account groups (Cumulative PnL / Lifetime stats pickers). Demo accounts never count. */
-export type AccountGroup = "all" | "challenge" | "funded" | "inactive";
+export type AccountGroup = "all" | "challenge" | "funded";
 export const GROUP_OPTIONS: { value: AccountGroup; label: string }[] = [
   { value: "all", label: "All" },
   { value: "challenge", label: "Challenge Phase" },
-  { value: "funded", label: "Funded" },
-  { value: "inactive", label: "Inactive" },
+  { value: "funded", label: "Funded Stage" },
 ];
 export function accountsInGroup(accounts: TradingAccount[], group: string) {
   const real = accounts.filter((a) => !isDemoAccount(a));
   if (group === "challenge") return real.filter((a) => a.stage === "CHALLENGE");
   if (group === "funded") return real.filter((a) => a.stage === "FUNDED");
-  if (group === "inactive") return real.filter((a) => !isActiveAccount(a));
   return real;
 }

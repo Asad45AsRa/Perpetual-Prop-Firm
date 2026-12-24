@@ -26,4 +26,4 @@ export function useCapToRows<T extends HTMLElement>(rows: number, count: number)
 }
 
 /** Thin gold scrollbar used by capped lists. */
-export const CAPPED_SCROLL = "overflow-y-auto pr-[4px] [scrollbar-color:rgba(184,151,90,0.4)_transparent] [scrollbar-width:thin]";
+export const CAPPED_SCROLL = "gold-scroll overflow-y-auto pr-[4px]";

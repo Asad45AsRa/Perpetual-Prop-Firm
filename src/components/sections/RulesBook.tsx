@@ -934,7 +934,7 @@ const DEFAULT_GROUPS: Group[] = [
             n: "65",
             title: "Maximum Funded Trading Power",
             nodes: [
-              p("Each trader can hold up to $500,000 in total active funded Trading Power across all funded accounts, including Instant accounts, shared accounts, and scaling increases."),
+              p("Each trader can hold up to $300,000 in total active funded Trading Power across all funded accounts, including Instant accounts, shared accounts, and scaling increases."),
               p("The cap applies to new and existing accounts. Evaluation capital is excluded."),
               p("Passing an evaluation does not override this limit. Funded activation waits until sufficient capacity becomes available."),
             ],
@@ -943,7 +943,7 @@ const DEFAULT_GROUPS: Group[] = [
             n: "66",
             title: "Maximum Scaled Trading Power",
             nodes: [
-              p("Scaling counts toward the same $500,000 total active funded Trading Power cap per trader. It provides no extra allowance."),
+              p("Scaling counts toward the same $300,000 total active funded Trading Power cap per trader. It provides no extra allowance."),
               p("A scaling increase is deferred if it would push the trader, or any active shared-account member, above this limit."),
             ],
           },
@@ -952,7 +952,7 @@ const DEFAULT_GROUPS: Group[] = [
             title: "Evaluation Account Limit",
             nodes: [
               p("You can purchase and hold unlimited evaluation accounts, with no cap on active evaluations."),
-              p("The $500,000 active funded-capital limit applies only when an evaluation moves to funded status, not at purchase."),
+              p("The $300,000 active funded-capital limit applies only when an evaluation moves to funded status, not at purchase."),
             ],
           },
           {
@@ -960,7 +960,7 @@ const DEFAULT_GROUPS: Group[] = [
             title: "Instant Account Limit",
             nodes: [
               p("You can purchase and hold unlimited Instant accounts, with no restriction on the number active."),
-              p("Combined active funded Trading Power cannot exceed $500,000 per trader, including Instant accounts, other funded accounts, shared allocations, and scaling."),
+              p("Combined active funded Trading Power cannot exceed $300,000 per trader, including Instant accounts, other funded accounts, shared allocations, and scaling."),
               p("This replaces the previous two-Instant-account limit for new and existing traders."),
               p("Evaluation purchases and active evaluations remain unlimited. Their capital counts toward the funded cap only after they become funded."),
             ],

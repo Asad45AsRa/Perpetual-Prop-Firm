@@ -107,10 +107,10 @@ export function Dropdown<T extends string>({
               aria-label={label}
               onKeyDown={onListKey}
               style={{ left: pos.left, top: pos.top, minWidth: pos.minWidth, transform: pos.up ? "translateY(-100%)" : undefined }}
-              className="fixed z-[61] max-h-[240px] overflow-y-auto border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent,153_128_74)/0.11),rgb(var(--accent,153_128_74)/0.11)),#0F0F0F] py-[4px] shadow-[0_10px_30px_rgba(0,0,0,0.5)] [scrollbar-color:rgb(var(--accent,153_128_74)/0.4)_transparent] [scrollbar-width:thin]"
+              className="gold-scroll fixed z-[61] max-h-[240px] overflow-y-auto border-[0.57px] border-white/[0.06] [background:linear-gradient(rgb(var(--accent,153_128_74)/0.06),rgb(var(--accent,153_128_74)/0.06)),#0F0F0F] shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
             >
               {options.map((o) => (
-                <li key={o.value}>
+                <li key={o.value} className="first:[&>button]:border-t-0">
                   <button
                     type="button"
                     role="option"
@@ -120,8 +120,9 @@ export function Dropdown<T extends string>({
                       shut();
                     }}
                     className={cn(
-                      "w-full whitespace-nowrap px-[12px] py-[7px] text-left text-[12px] outline-none hover:bg-gold-accent/10 focus:bg-gold-accent/10",
-                      o.value === value ? "text-gold-accent" : "text-white/80",
+                      // Account-picker look: rows split by hairlines, the selected row lightly tinted
+                      "w-full whitespace-nowrap border-t border-white/[0.06] px-[12px] py-[9px] text-left text-[13px] text-white outline-none hover:bg-white/[0.03] focus:bg-white/[0.03]",
+                      o.value === value && "bg-gold-accent/10 hover:bg-gold-accent/10",
                     )}
                   >
                     {o.label}

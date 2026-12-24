@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { CandlestickChart } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { TraderSidebar } from "@/components/trader-dashboard/TraderSidebar";
 import { AccountBar } from "./AccountBar";
-import { DEFAULT_ACCOUNT_ID, MARKETS, baseMarket, terminalAccounts } from "./data";
+import { DEFAULT_ACCOUNT_ID, MARKETS, baseMarket, shortSym, terminalAccounts } from "./data";
 import { MarketBar } from "./MarketBar";
 import { useMarketFeed, withLive } from "./marketData";
 import { MarketSelectDialog } from "./MarketSelectDialog";
@@ -19,6 +20,70 @@ import { themeVars, useTabState, useTradingPrefs } from "./TradingPrefs";
 import { useHotkey } from "./hotkeys";
 
 const goldBtn = "flex h-[44px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,rgb(var(--accent))_88.235%)] px-[16px] text-[14px] text-ink transition-opacity hover:opacity-90";
+
+const MOBILE_TABS = ["Chart", "Book", "Trade", "Positions"] as const;
+type MobileTab = (typeof MOBILE_TABS)[number];
+const TAB_ICON: Record<MobileTab, ReactNode> = {
+  // Figma icons (boxicons chart-stacked-columns, book, candles, ci menu-alt-05)
+  Chart: (
+    <svg viewBox="0 0 15 15" className="h-[16px] w-[16px]" fill="currentColor" aria-hidden>
+      <path d="M2.5 1.25H1.25V13.125C1.25 13.4688 1.53125 13.75 1.875 13.75H13.75V12.5H2.5V1.25Z" />
+      <path d="M6.875 11.25C7.21875 11.25 7.5 10.9688 7.5 10.625V3.75C7.5 3.40625 7.21875 3.125 6.875 3.125H4.375C4.03125 3.125 3.75 3.40625 3.75 3.75V10.625C3.75 10.9688 4.03125 11.25 4.375 11.25H6.875ZM6.25 4.375V7.5H5V4.375H6.25ZM11.875 11.25C12.2188 11.25 12.5 10.9688 12.5 10.625V1.875C12.5 1.53125 12.2188 1.25 11.875 1.25H9.375C9.03125 1.25 8.75 1.53125 8.75 1.875V10.625C8.75 10.9688 9.03125 11.25 9.375 11.25H11.875ZM10 2.5H11.25V5H10V2.5Z" />
+    </svg>
+  ),
+  Book: (
+    <svg viewBox="0 0 12 14" className="h-[16px] w-[14px]" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M0.649902 2.03914V11.7616C0.649902 12.5285 1.28928 13.1504 2.07865 13.1504H9.22115C10.0105 13.1504 10.6499 12.5285 10.6499 11.7616V4.67789C10.6499 4.34637 10.5182 4.02843 10.2838 3.79401C10.0494 3.55959 9.73142 3.42789 9.3999 3.42789H9.22115M0.649902 2.03914C0.649902 2.80664 1.28928 3.42789 2.07865 3.42789H9.22115M0.649902 2.03914C0.649902 1.27227 1.28928 0.650391 2.07865 0.650391H7.79303C8.58178 0.650391 9.22115 1.27227 9.22115 2.03914V3.42789" />
+    </svg>
+  ),
+  Trade: <CandlestickChart aria-hidden className="h-[16px] w-[16px]" strokeWidth={1.5} />,
+  Positions: (
+    <svg viewBox="0 0 15 15" className="h-[16px] w-[16px]" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 10.625H8M3 7.5H11.75M6.75 4.375H11.75" />
+    </svg>
+  ),
+};
+
+/** Figma mobile / tablet bottom bar: Chart | Book | Trade | Positions, frosted accent strip fixed to the bottom (hidden on desktop). */
+function MobileTabBar({ value, onChange, positions, quick, symbol }: { value: MobileTab; onChange: (t: MobileTab) => void; positions: number; quick: ((side: "long" | "short") => void) | null; symbol: string }) {
+  return (
+    <nav aria-label="Terminal panels" className="fixed inset-x-0 bottom-0 z-40 bg-gold-accent/25 px-[21px] py-[8px] backdrop-blur-[18px] xl:hidden">
+      {quick && (
+        <div className="mx-auto mb-[8px] grid max-w-[620px] grid-cols-2 gap-[8px]">
+          {/* Compact rounded side buttons (Hyperliquid-style reference): bold side, small symbol */}
+          <button type="button" onClick={() => quick("long")} className="flex h-[38px] items-center justify-center gap-[6px] rounded-[6px] bg-trade-long text-[14px] font-semibold text-white shadow-[0_2px_10px_rgba(28,183,121,0.25)] transition-colors hover:bg-trade-long/90 active:scale-[0.98]">
+            Long <span className="text-[11px] font-normal text-white/75">{symbol}</span>
+          </button>
+          <button type="button" onClick={() => quick("short")} className="flex h-[38px] items-center justify-center gap-[6px] rounded-[6px] bg-trade-short text-[14px] font-semibold text-white shadow-[0_2px_10px_rgba(225,64,64,0.25)] transition-colors hover:bg-trade-short/90 active:scale-[0.98]">
+            Short <span className="text-[11px] font-normal text-white/75">{symbol}</span>
+          </button>
+        </div>
+      )}
+      <div role="tablist" className="mx-auto grid max-w-[620px] grid-cols-4">
+        {MOBILE_TABS.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={value === t}
+            onClick={() => onChange(t)}
+            className={cn("flex h-[43px] flex-col items-center justify-center gap-[3px] rounded-[2px] text-[12px] transition-colors", value === t ? "bg-gold-accent/50 text-white" : "text-white/55 hover:text-white")}
+          >
+            <span className="relative">
+              {TAB_ICON[t]}
+              {t === "Positions" && positions > 0 && (
+                <span aria-label={`${positions} open`} className="absolute -right-[14px] -top-[6px] min-w-[15px] bg-gold-accent px-[3px] text-center text-[10px] leading-[15px] text-white">
+                  {positions}
+                </span>
+              )}
+            </span>
+            {t}
+          </button>
+        ))}
+      </div>
+    </nav>
+  );
+}
 
 /** Figma notice card over the trading area (breached account / no account). */
 function TerminalNotice({ title, titleClass, children, actions, onDismiss }: { title: string; titleClass: string; children: ReactNode; actions: ReactNode; onDismiss: () => void }) {
@@ -61,6 +126,16 @@ export function TerminalPage() {
   useHotkey("k", () => setMarketOpen(true), { mod: true });
   const [{ bookLayout, theme }] = useTradingPrefs();
   const themeStyle = themeVars(theme) as CSSProperties;
+  // Phones and tablets (below xl) show one panel at a time, picked in the bottom tab bar
+  const [mobileTab, setMobileTab] = useTabState<MobileTab>("mobileTab", "Chart", MOBILE_TABS);
+  const onlyOn = (t: MobileTab) => (mobileTab === t ? "" : "max-xl:hidden");
+  // Mobile quick Long / Short (Chart and Book tabs): opens the Trade tab with that side selected
+  const [pickedSide, setPickedSide] = useState<{ side: "long" | "short"; n: number } | null>(null);
+  const quickTrade = (side: "long" | "short") => {
+    setPickedSide({ side, n: Date.now() });
+    setMobileTab("Trade");
+  };
+  const showQuick = mobileTab === "Chart" || mobileTab === "Book";
   // Also on <html> while the terminal is open: menus portalled to <body> (Dropdown) pick up the theme too
   useEffect(() => {
     const root = document.documentElement;
@@ -140,7 +215,7 @@ export function TerminalPage() {
         <TraderSidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
       </div>
 
-      <main className="min-w-0 flex-1 px-[10px] pb-[10px] pt-[10px] lg:pt-[23px]">
+      <main className={cn("min-w-0 flex-1 px-[10px] pt-[10px] lg:pt-[23px] xl:pb-[10px]", showQuick ? "pb-[134px]" : "pb-[80px]")}>
         <h1 className="sr-only">Trading terminal</h1>
         {/* No account: the demo figures in the bar are not the user's, so they are dimmed with the rest */}
         <div className={cn(showNoAccount && "opacity-40 blur-[3px]")}>
@@ -179,27 +254,36 @@ export function TerminalPage() {
         <div inert={showNoAccount || showBreached} className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? (bookLayout === "large" ? "xl:grid-cols-[minmax(0,1fr)_480px_296px]" : "xl:grid-cols-[minmax(0,1fr)_275px_296px]") : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
           <div className="flex min-w-0 flex-col gap-[10px] xl:col-start-1 xl:row-start-1">
             <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} feedStatus={ticks[market.symbol]?.feedStatus} />
-            <PriceChart market={market} trades={chartTrades} onPickPrice={(price) => setPickedPrice({ price, n: Date.now(), symbol: market.symbol })} />
-          </div>
-
-          <div className={cn("min-w-0 xl:sticky xl:top-[10px] xl:row-span-2 xl:row-start-1 xl:max-h-[calc(100vh-20px)] xl:self-start xl:overflow-y-auto xl:[scrollbar-width:none] xl:[&::-webkit-scrollbar]:hidden", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
-            <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} pickedPrice={pickedPrice} />
-          </div>
-
-          {bookOpen && (
-            <div className="min-w-0 xl:col-start-2 xl:row-start-1">
-              {/* Keyed by symbol: grouping steps differ per market, so the book starts fresh on a switch. */}
-              <OrderBook key={market.symbol} market={market} onPickPrice={(price, size) => setPickedPrice({ price, size, n: Date.now(), symbol: market.symbol })} />
+            <div className={onlyOn("Chart")}>
+              <PriceChart market={market} trades={chartTrades} onPickPrice={(price) => setPickedPrice({ price, n: Date.now(), symbol: market.symbol })} />
             </div>
-          )}
+          </div>
 
-          <div className={cn("min-w-0 xl:col-start-1 xl:row-start-2", bookOpen && "xl:col-span-2")}>
+          <div className={cn(onlyOn("Trade"), "min-w-0 xl:sticky xl:top-[10px] xl:row-span-2 xl:row-start-1 xl:max-h-[calc(100vh-20px)] xl:self-start xl:overflow-y-auto xl:[scrollbar-width:none] xl:[&::-webkit-scrollbar]:hidden", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
+            <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} pickedPrice={pickedPrice} pickedSide={pickedSide} />
+          </div>
+
+          {/* Desktop: shown when the book is toggled open. Mobile / tablet: the Book tab. */}
+          <div className={cn(onlyOn("Book"), "min-w-0 xl:col-start-2 xl:row-start-1", !bookOpen && "xl:hidden")}>
+            {/* Keyed by symbol: grouping steps differ per market, so the book starts fresh on a switch. A book click fills the ticket, so mobile jumps to Trade. */}
+            <OrderBook
+              key={market.symbol}
+              market={market}
+              onPickPrice={(price, size) => {
+                setPickedPrice({ price, size, n: Date.now(), symbol: market.symbol });
+                setMobileTab("Trade");
+              }}
+            />
+          </div>
+
+          <div className={cn(onlyOn("Positions"), "min-w-0 xl:col-start-1 xl:row-start-2", bookOpen && "xl:col-span-2")}>
             <PositionsPanel account={account} market={market} data={live ? { positions: live.positions, orders: stream.orders, fills: stream.fills, history, funding, refresh: stream.refresh } : null} />
           </div>
         </div>
         </div>
       </main>
 
+      <MobileTabBar value={mobileTab} onChange={setMobileTab} positions={live?.positions.length ?? 0} quick={showQuick ? quickTrade : null} symbol={shortSym(market.symbol)} />
       <MarketSelectDialog open={marketOpen} onClose={() => setMarketOpen(false)} markets={markets} current={market} onSelect={(m) => setSymbol(m.symbol)} />
     </div>
   );

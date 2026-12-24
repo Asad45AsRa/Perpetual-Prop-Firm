@@ -5,10 +5,22 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { fmtNum, shortSym } from "./data";
 import { Dialog } from "./ui";
-import { Toggle } from "./TradingPrefs";
 
-/** What the card shows for one fill. A closing fill carries the realized P&L; entry is derived from it. */
-export type ShareTrade = { symbol: string; side: "BUY" | "SELL"; price: number; size: number; fee: number; realizedPnl: number; createdAt: string; accountLabel: string };
+/**
+ * What the card shows: one fill (a closing fill carries the realized P&L; entry is derived from it), or an open position
+ * (`open` set: price = entry, side = the opening side, figures are the unrealized P&L at the mark and its return on margin).
+ */
+export type ShareTrade = {
+  symbol: string;
+  side: "BUY" | "SELL";
+  price: number;
+  size: number;
+  fee: number;
+  realizedPnl: number;
+  createdAt: string;
+  accountLabel: string;
+  open?: { mark: number; unrealizedPnl: number; returnPct: number };
+};
 
 type Ratio = "16:9" | "1:1";
 const SIZE: Record<Ratio, [number, number]> = { "16:9": [596, 336], "1:1": [420, 420] };
@@ -18,6 +30,7 @@ const RED = "#D64343";
 
 /** Card figures from a fill. A SELL that realizes P&L closed a long, a BUY closed a short; a fill without P&L opened a position. */
 export function cardFigures(t: ShareTrade) {
+  if (t.open) return { closing: false, posLong: t.side === "BUY", entry: t.price, exit: t.open.mark, net: t.open.unrealizedPnl, ret: t.open.returnPct };
   const closing = t.realizedPnl !== 0;
   const posLong = closing ? t.side === "SELL" : t.side === "BUY";
   const entry = closing ? (posLong ? t.price - t.realizedPnl / t.size : t.price + t.realizedPnl / t.size) : t.price;
@@ -104,7 +117,7 @@ async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, 
   const cols: [string, string, string][] = [
     ["Return", pct(f.ret), up ? GREEN : RED],
     ["Entry price", money(f.entry), "#FFFFFF"],
-    ["Exit price", f.exit === null ? "—" : money(f.exit), "#FFFFFF"],
+    [t.open ? "Mark price" : "Exit price", f.exit === null ? "—" : money(f.exit), "#FFFFFF"],
   ];
   let x = 29;
   cols.forEach(([label, value, color], i) => {
@@ -123,7 +136,7 @@ const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((res, rej) => c.toBlo
 export function ShareTradeDialog({ trade, onClose }: { trade: ShareTrade | null; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ratio, setRatio] = useState<Ratio>("16:9");
-  const [showPct, setShowPct] = useState(false);
+  const [showPct, setShowPct] = useState(true);
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -181,16 +194,22 @@ export function ShareTradeDialog({ trade, onClose }: { trade: ShareTrade | null;
                 <X aria-hidden className="h-[16px] w-[16px]" />
               </button>
             </div>
-            <div className="mt-[24px] flex items-center justify-between gap-[16px]">
-              <div>
-                <p className="text-[14px] text-white">On The Card</p>
-                <p className="mt-[2px] text-[12px] text-white/50">Show % return as the figure</p>
+            <div className="mt-[24px]">
+              <p className="text-[12px] text-white/50">Display</p>
+              <div role="radiogroup" aria-label="Figure on the card" className="mt-[8px] grid grid-cols-2 border border-white/10 p-[3px]">
+                {([
+                  [true, "Return %"],
+                  [false, "P&L $"],
+                ] as const).map(([v, label]) => (
+                  <button key={label} type="button" role="radio" aria-checked={showPct === v} onClick={() => setShowPct(v)} className={cn("h-[34px] text-[13px] transition-colors", showPct === v ? "bg-gold-accent/20 text-white" : "text-white/50 hover:text-white")}>
+                    {label}
+                  </button>
+                ))}
               </div>
-              <Toggle checked={showPct} onChange={setShowPct} label="Show % return as the figure" />
             </div>
             <div className="mt-auto flex flex-col gap-[8px] pt-[32px]">
               {note && <p role="status" className="text-[12px] text-white/60">{note}</p>}
-              <button type="button" onClick={() => void download()} className="flex h-[40px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] text-[13px] text-ink transition-opacity hover:opacity-90">
+              <button type="button" onClick={() => void download()} className="flex h-[40px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,rgb(var(--accent))_88.235%)] text-[13px] text-ink transition-opacity hover:opacity-90">
                 Download PNG
               </button>
               <button type="button" onClick={() => void copy()} className="flex h-[40px] items-center justify-center bg-white/[0.06] text-[13px] text-white hover:bg-white/10">

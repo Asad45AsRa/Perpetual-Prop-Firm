@@ -9,6 +9,7 @@ import { useQueries } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { formatUsd } from "@/components/affiliate-dashboard/data";
+import { usePublicStats } from "@/lib/publicStats";
 import { Panel, PanelTitle, tabChip } from "@/components/affiliate-dashboard/Panel";
 import { TRADER_BASE, type AccountStage, type Gauge } from "./data";
 import { isActiveAccount, isDemoAccount, useAccountRisk, useAccounts, type AccountRisk, type TradingAccount } from "./traderApi";
@@ -29,7 +30,7 @@ const STAGE_CHIP: Record<AccountStage, string> = {
 
 /** Small progress ring with the % inside; red once a drawdown limit is fully used. */
 // Figma rule colours: daily = blue, max = red, target = green.
-const RING_COLOR: Record<string, string> = { "Daily DD": "#3B6BE8", "Max DD": "#C71919", "Profit Target": "#47a847" };
+const RING_COLOR: Record<string, string> = { "Daily DD": "#3B6BE8", "Max DD": "#E5484D", "Profit Target": "#47a847" };
 
 function Ring({ gauge }: { gauge: Gauge }) {
   const r = 20;
@@ -38,17 +39,17 @@ function Ring({ gauge }: { gauge: Gauge }) {
   // A 0% ring still shows a short tick in the rule colour (Figma).
   const dash = Math.max((Math.min(gauge.value, 100) / 100) * c, 3);
   return (
-    <div className="flex items-center gap-[8px]" role="img" aria-label={`${gauge.label} ${gauge.value}%`}>
-      <span className="relative h-[46px] w-[46px] shrink-0">
-        <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden className="-rotate-90">
+    <div className="flex items-center gap-[6px] sm:gap-[8px]" role="img" aria-label={`${gauge.label} ${gauge.value}%`}>
+      <span className="relative h-[38px] w-[38px] shrink-0 sm:h-[46px] sm:w-[46px]">
+        <svg viewBox="0 0 46 46" aria-hidden className="h-full w-full -rotate-90">
           <circle cx="23" cy="23" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4" />
           <circle cx="23" cy="23" r={r} fill="none" stroke={color} strokeWidth="4" strokeDasharray={`${dash} ${c}`} />
         </svg>
-        <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[11px] text-white">
+        <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[10px] text-white sm:text-[11px]">
           {gauge.value}%
         </span>
       </span>
-      <span className="whitespace-nowrap text-[11px] leading-[1.2] text-white/50">{gauge.label}</span>
+      <span className="whitespace-nowrap text-[10px] leading-[1.2] text-white/50 sm:text-[11px]">{gauge.label}</span>
     </div>
   );
 }
@@ -58,6 +59,8 @@ const stageOf = (a: TradingAccount): AccountStage =>
   ["BREACHED", "DISABLED", "CLOSURE_PENDING"].includes(a.status) ? "Breached" : isDemoAccount(a) ? "Demo" : a.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase";
 
 const usd = (n: number) => formatUsd(Math.round(n));
+// Summary tiles: whole dollars so the full value fits the narrow box
+const whole = (n: number) => Math.round(n).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const sizeLabel = (n: number) => (n >= 1000 ? `$${Math.round(n / 1000)}K` : usd(n));
 
 function AccountRow({ a }: { a: TradingAccount }) {
@@ -70,8 +73,8 @@ function AccountRow({ a }: { a: TradingAccount }) {
     ...(risk?.profitTarget.enabled ? [{ label: "Profit Target", value: pct(risk.profitTarget.progressPct) }] : []),
   ];
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
-      <div className="min-w-0">
+    <li className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
+      <div className="min-w-0 max-sm:pr-[40px]">
         {/* The backend has no account number yet: plan + short id keep rows apart. */}
         <p className="text-[14px] leading-[1.3] text-white">
           {a.plan.name} <span className="text-white/40">#PE-{a.id.slice(-4).toUpperCase()}</span>
@@ -81,8 +84,9 @@ function AccountRow({ a }: { a: TradingAccount }) {
         </p>
         <span className={cn("mt-[6px] inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP[stage])}>{stage}</span>
       </div>
-      <div className="flex items-center gap-[12px]">
-        <div className="flex flex-wrap items-center gap-[12px]">
+      {/* Phones (Figma mobile): rings on one row under the name, arrow pinned top-right */}
+      <div className="flex items-center gap-[12px] max-sm:basis-full">
+        <div className="flex items-center gap-[12px] max-sm:w-full max-sm:gap-[10px] sm:flex-wrap">
           {gauges.map((g) => (
             <Ring key={g.label} gauge={g} />
           ))}
@@ -90,7 +94,7 @@ function AccountRow({ a }: { a: TradingAccount }) {
         <Link
           href="/terminal"
           aria-label={`Open ${a.plan.name} in the terminal`}
-          className="flex h-[30px] w-[30px] shrink-0 items-center justify-center border-[0.57px] border-white/[0.06] bg-white/[0.06] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+          className="flex h-[30px] w-[30px] shrink-0 max-sm:absolute max-sm:right-[12px] max-sm:top-[12px] items-center justify-center border-[0.57px] border-white/[0.06] bg-white/[0.06] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
         >
           <ArrowUpRight aria-hidden className="h-[15px] w-[15px]" />
         </Link>
@@ -118,12 +122,13 @@ export function SubAccounts() {
   });
   const dailyPnl = risks.reduce((s, r) => s + (r.data ? Number(r.data.equity) - Number(r.data.dailyLoss.dayStartBalance) : 0), 0);
   const sum = (list: TradingAccount[]) => list.reduce((s, a) => s + Number(a.startingBalance), 0);
+  const maxFunding = usePublicStats().data?.maxTotalFundingUsd;
   const totals = [
-    { label: "Allocation", value: usd(sum(real)), icon: "allocation" },
-    { label: "Funded", value: usd(sum(funded)), icon: "funded" },
-    { label: "Daily PnL", value: usd(dailyPnl), icon: "daily" },
-    // shortcut: the funding cap is a product rule the backend doesn't expose yet.
-    { label: "Max Funding", value: "—", icon: "max" },
+    { label: "Allocation", value: whole(sum(real)), icon: "allocation" },
+    { label: "Funded", value: whole(sum(funded)), icon: "funded" },
+    { label: "Daily PnL", value: whole(dailyPnl), icon: "daily" },
+    // Per-trader cap on active funded capital (backend rule, from GET /stats)
+    { label: "Max Funding", value: maxFunding ? whole(maxFunding) : "—", icon: "max" },
   ] as const;
 
   return (
@@ -147,12 +152,12 @@ export function SubAccounts() {
       <dl className="mt-[16px] grid grid-cols-2 gap-[8px] sm:grid-cols-4">
         {totals.map(({ label, value, icon }) => {
           return (
-            <div key={label} className="flex items-center gap-[8px] border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[10px] py-[10px]">
+            <div key={label} className="flex items-center gap-[6px] border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[8px] py-[10px]">
               {/* Figma tile: gold-tinted 32px box with a gold-gradient glyph */}
-              <Image src={TOTAL_ICONS[icon]} alt="" width={32} height={32} unoptimized className="h-[32px] w-[32px] shrink-0" />
+              <Image src={TOTAL_ICONS[icon]} alt="" width={32} height={32} unoptimized className="h-[28px] w-[28px] shrink-0" />
               <div className="min-w-0">
-                <dt className="truncate text-[9px] uppercase leading-[1.2] tracking-[0.05em] text-white/40">{label}</dt>
-                <dd className="mt-[2px] text-[14px] leading-[1.2] text-white">{value}</dd>
+                <dt className="whitespace-nowrap text-[9px] uppercase leading-[1.2] tracking-[0.05em] text-white/40">{label}</dt>
+                <dd className="mt-[2px] whitespace-nowrap text-[14px] leading-[1.2] text-white">{value}</dd>
               </div>
             </div>
           );
