@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 export type FieldSpec = {
   key: string;
   label: string;
-  type?: "text" | "email" | "number" | "date" | "select" | "textarea" | "password";
+  type?: "text" | "email" | "number" | "date" | "select" | "textarea" | "password" | "image"; // image: sent as a compressed data URL
   options?: string[]; // required for type "select"
   required?: boolean;
   placeholder?: string;
@@ -32,6 +32,24 @@ function initialValue(f: FieldSpec, row?: Row): string {
   if (raw === undefined || raw === null) return f.type === "select" ? (f.options?.[0] ?? "") : "";
   // A date field shows only the yyyy-mm-dd part of the ISO string
   return f.type === "date" ? String(raw).slice(0, 10) : String(raw);
+}
+
+// Shrinks a chosen picture in the browser (max 1120px wide, JPEG) so it stays well under the API's 1 MB request limit
+async function compressImage(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1120 / bitmap.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("No canvas");
+  context.fillStyle = "#0F0F0F"; // transparent PNG areas
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  let quality = 0.85;
+  let data = canvas.toDataURL("image/jpeg", quality);
+  while (data.length > 800_000 && quality > 0.4) data = canvas.toDataURL("image/jpeg", (quality -= 0.15));
+  return data;
 }
 
 // One dialog for everything that needs input: create, edit, row actions with a reason, bulk actions.
@@ -102,6 +120,19 @@ export function ActionDialog({
                 <SelectInput id={id} disabled={disabled} options={f.options ?? []} value={values[f.key]} onChange={(e) => set(e.target.value)} />
               ) : f.type === "textarea" ? (
                 <Textarea id={id} disabled={disabled} placeholder={f.placeholder} value={values[f.key]} onChange={(e) => set(e.target.value)} />
+              ) : f.type === "image" ? (
+                <input
+                  id={id}
+                  disabled={disabled}
+                  type="file"
+                  accept="image/png,image/jpeg"
+                  className="text-[14px] text-white/70"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return set("");
+                    compressImage(file).then(set, () => setErrors((s) => ({ ...s, [f.key]: "Could not read this image." })));
+                  }}
+                />
               ) : (
                 <TextInput
                   id={id}
