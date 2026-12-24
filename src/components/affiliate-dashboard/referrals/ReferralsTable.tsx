@@ -49,7 +49,7 @@ export function ReferralsTable() {
       </div>
 
       {/* Tablet / laptop: table */}
-      <div className="mt-[22px] hidden sm:block">
+      <div className="mt-[22px] max-sm:hidden">
       <table className="w-full border-separate border-spacing-0 text-left">
         <thead>
           <tr className={cn(COLS, "h-[37px] text-[12px] leading-[1.3] text-white/30")}>
