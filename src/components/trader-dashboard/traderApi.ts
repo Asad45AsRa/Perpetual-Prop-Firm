@@ -38,10 +38,9 @@ export const isDemoAccount = (a: { plan?: { productKey?: string | null } | null 
 
 export type AccountRisk = {
   equity: string;
-  dailyLoss: { dayStartBalance: string; ratePct?: string };
-  staticDrawdown?: { ratePct?: string };
+  dailyLoss: { dayStartBalance: string };
   usage: { dailyUsedPct: string; staticUsedPct: string };
-  profitTarget: { enabled: boolean; progressPct: string; ratePct?: string };
+  profitTarget: { enabled: boolean; progressPct: string };
 };
 
 type Payout = { amount: string; status: "REQUESTED" | "APPROVED" | "REJECTED" | "SENT" | "CONFIRMED" | "FAILED" };

@@ -35,21 +35,21 @@ const RING_COLOR: Record<string, string> = { "Daily DD": "#3253F5", "Max DD": "#
 function Ring({ gauge }: { gauge: Gauge }) {
   const r = 20;
   const c = 2 * Math.PI * r;
-  const color = RING_COLOR[gauge.label.split(" · ")[0]] ?? "#99804A";
+  const color = RING_COLOR[gauge.label] ?? "#99804A";
   // A 0% ring still shows a short tick in the rule colour (Figma).
   const dash = Math.max((Math.min(gauge.value, 100) / 100) * c, 3);
   return (
-    <div className="flex items-center gap-[6px] sm:gap-[8px]" role="img" aria-label={`${gauge.label} ${gauge.value}%`}>
-      <span className="relative h-[38px] w-[38px] shrink-0 sm:h-[46px] sm:w-[46px]">
+    <div className="flex items-center gap-[6px] 2xl:gap-[8px]" role="img" aria-label={`${gauge.label} ${gauge.value}%`}>
+      <span className="relative h-[38px] w-[38px] shrink-0 sm:h-[40px] sm:w-[40px] 2xl:h-[46px] 2xl:w-[46px]">
         <svg viewBox="0 0 46 46" aria-hidden className="h-full w-full -rotate-90">
           <circle cx="23" cy="23" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4" />
           <circle cx="23" cy="23" r={r} fill="none" stroke={color} strokeWidth="4" strokeDasharray={`${dash} ${c}`} />
         </svg>
-        <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[10px] text-white sm:text-[11px]">
-          {gauge.text ?? `${gauge.value}%`}
+        <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[10px] text-white 2xl:text-[11px]">
+          {gauge.value}%
         </span>
       </span>
-      <span className="whitespace-nowrap text-[10px] leading-[1.2] text-white/50 sm:text-[11px]">{gauge.label}</span>
+      <span className="whitespace-nowrap text-[10px] leading-[1.2] text-white/50 2xl:text-[11px]">{gauge.label}</span>
     </div>
   );
 }
@@ -67,20 +67,15 @@ function AccountRow({ a }: { a: TradingAccount }) {
   const { data: risk } = useAccountRisk(a.id);
   const stage = stageOf(a);
   const pct = (v?: string) => Math.round(Number(v ?? 0));
-  // Ring full = the rule (e.g. 10% target): 1% made fills 10%. Centre = % of the account, label = the rule (same as the terminal bar).
-  const gauge = (label: string, used?: string, rate?: string): Gauge => {
-    const r = Number(rate ?? 0);
-    const u = Math.min(100, Math.max(0, Number(used ?? 0)));
-    return r > 0 ? { label: `${label} · ${+r.toFixed(2)}%`, value: Math.round(u), text: `${+((u * r) / 100).toFixed(2)}%` } : { label, value: pct(used) };
-  };
   const gauges: Gauge[] = [
-    gauge("Daily DD", risk?.usage.dailyUsedPct, risk?.dailyLoss.ratePct),
-    gauge("Max DD", risk?.usage.staticUsedPct, risk?.staticDrawdown?.ratePct),
-    ...(risk?.profitTarget.enabled ? [gauge("Profit Target", risk.profitTarget.progressPct, risk.profitTarget.ratePct)] : []),
+    // % of each rule used: a 10% target with 1% made fills (and reads) 10%
+    { label: "Daily DD", value: pct(risk?.usage.dailyUsedPct) },
+    { label: "Max DD", value: pct(risk?.usage.staticUsedPct) },
+    ...(risk?.profitTarget.enabled ? [{ label: "Profit Target", value: pct(risk.profitTarget.progressPct) }] : []),
   ];
   return (
-    <li className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
-      <div className="min-w-0 max-sm:pr-[40px]">
+    <li className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-3 sm:flex-nowrap border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
+      <div className="min-w-0 max-sm:pr-[40px] sm:min-w-[110px] sm:flex-1">
         {/* The backend has no account number yet: plan + short id keep rows apart. */}
         <p className="text-[14px] leading-[1.3] text-white">
           {a.plan.name} <span className="text-white/40">#PE-{a.id.slice(-4).toUpperCase()}</span>
@@ -90,9 +85,10 @@ function AccountRow({ a }: { a: TradingAccount }) {
         </p>
         <span className={cn("mt-[6px] inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP[stage])}>{stage}</span>
       </div>
-      {/* Phones (Figma mobile): rings on one row under the name, arrow pinned top-right */}
-      <div className="flex items-center gap-[12px] max-sm:basis-full">
-        <div className="flex items-center gap-[12px] max-sm:w-full max-sm:gap-[10px] sm:flex-wrap">
+      {/* Phones (Figma mobile): rings on one row under the name, arrow pinned top-right.
+          From sm the rings stay in front of the name on one line; the name block shrinks (its text wraps) instead. */}
+      <div className="flex items-center gap-[10px] max-sm:basis-full sm:shrink-0 2xl:gap-[12px]">
+        <div className="flex items-center gap-[10px] max-sm:w-full 2xl:gap-[12px]">
           {gauges.map((g) => (
             <Ring key={g.label} gauge={g} />
           ))}
