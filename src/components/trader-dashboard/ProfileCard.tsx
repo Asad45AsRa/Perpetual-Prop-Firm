@@ -44,7 +44,7 @@ export function ProfileCard() {
           <div className="mt-[10px] flex flex-wrap gap-[8px]">
             {/* Figma: green chip with a left rule, no dot. Only for traders with a funded account. */}
             {funded && (
-              <span className="inline-flex h-[22px] items-center whitespace-nowrap border-l-[1.5px] border-[#1CB779] bg-[#1CB779]/[0.12] px-[10px] text-[11px] leading-normal text-[#1CB779]">Funded Trader</span>
+              <span className="inline-flex h-[22px] items-center whitespace-nowrap border-l-[1.5px] border-[#1CB75A] bg-[#1CB75A]/[0.12] px-[10px] text-[11px] leading-normal text-[#1CB75A]">Funded Trader</span>
             )}
             {/* Figma: blue verified badge + plain grey label, no chip background */}
             <span className="inline-flex h-[22px] items-center gap-[5px] whitespace-nowrap text-[12px] leading-normal text-white/70">

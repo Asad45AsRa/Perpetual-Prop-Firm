@@ -9,7 +9,7 @@ import { dailyPnl, useAccountsPerformance } from "./performanceData";
 import { accountsInGroup, GROUP_OPTIONS, useAccounts } from "./traderApi";
 
 
-const GREEN = "#1CB779";
+const GREEN = "#1CB75A";
 const RED = "#E14040";
 
 export const money = (n: number, signed = false) =>
@@ -265,7 +265,7 @@ export function PnlChart() {
             <dd
               className={cn(
                 "mt-[4px] text-[15px] leading-[1.2]",
-                "tone" in t && t.tone === "green" ? "text-[#1CB779]" : "tone" in t && t.tone === "red" ? "text-[#E14040]" : "text-white",
+                "tone" in t && t.tone === "green" ? "text-[#1CB75A]" : "tone" in t && t.tone === "red" ? "text-[#E14040]" : "text-white",
               )}
             >
               {t.value}

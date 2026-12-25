@@ -25,7 +25,7 @@ export type ShareTrade = {
 type Ratio = "16:9" | "1:1";
 const SIZE: Record<Ratio, [number, number]> = { "16:9": [596, 336], "1:1": [420, 420] };
 const SCALE = 2; // exported PNG is 2x the design size
-const GREEN = "#1CB779";
+const GREEN = "#1CB75A";
 const RED = "#E14040";
 
 /** Card figures from a fill. A SELL that realizes P&L closed a long, a BUY closed a short; a fill without P&L opened a position. */
@@ -99,7 +99,7 @@ async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, 
   ctx.font = `7px ${font}`;
   const side = f.posLong ? "LONG" : "SHORT";
   const sideW = ctx.measureText(side).width + 14;
-  ctx.fillStyle = f.posLong ? "rgba(28,183,121,0.15)" : "rgba(225,64,64,0.15)";
+  ctx.fillStyle = f.posLong ? "rgba(28,183,90,0.15)" : "rgba(225,64,64,0.15)";
   ctx.fillRect(29 + symW + 8, top - 12, sideW, 15);
   text(side, 29 + symW + 8 + sideW / 2, top - 2, 7, f.posLong ? GREEN : RED, "center");
 
@@ -165,7 +165,10 @@ export function ShareTradeDialog({ trade, onClose }: { trade: ShareTrade | null;
 
   const f = trade ? cardFigures(trade) : null;
   return (
-    <Dialog open={!!trade} onClose={onClose} label="Share this trade" className="max-w-[920px]">
+    <Dialog open={!!trade} onClose={onClose} label="Share this trade"
+      // Outside the terminal (dashboard): solid black panel, no border, darker backdrop. The terminal keeps its themed popup.
+      className="max-w-[920px] [html:not(.terminal-theme)_&]:border-0 [html:not(.terminal-theme)_&]:[background:#0A0A0A] [html:not(.terminal-theme)_&]:backdrop:bg-black/90"
+    >
       {trade && f && (
         <div className="flex flex-col md:flex-row">
           <div className="flex min-w-0 flex-1 flex-col gap-[14px] bg-black/20 p-[20px]">
@@ -209,7 +212,7 @@ export function ShareTradeDialog({ trade, onClose }: { trade: ShareTrade | null;
             </div>
             <div className="mt-auto flex flex-col gap-[8px] pt-[32px]">
               {note && <p role="status" className="text-[12px] text-white/60">{note}</p>}
-              <button type="button" onClick={() => void download()} className="flex h-[40px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,rgb(var(--accent))_88.235%)] text-[13px] text-ink transition-opacity hover:opacity-90">
+              <button type="button" onClick={() => void download()} className="flex h-[40px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,rgb(var(--accent,153_128_74))_88.235%)] text-[13px] text-ink transition-opacity hover:opacity-90">
                 Download PNG
               </button>
               <button type="button" onClick={() => void copy()} className="flex h-[40px] items-center justify-center bg-white/[0.06] text-[13px] text-white hover:bg-white/10">

@@ -146,6 +146,16 @@ export function Dialog({ open, onClose, label, className, children }: { open: bo
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+  // A modal <dialog> still lets the wheel scroll the page behind it: lock the page while the popup is open
+  useEffect(() => {
+    if (!open) return;
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = before;
+    };
+  }, [open]);
   return (
     <dialog
       ref={ref}
@@ -155,7 +165,7 @@ export function Dialog({ open, onClose, label, className, children }: { open: bo
         onClose();
       }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      className={cn("m-auto w-[calc(100%-32px)] border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent)/0.11),rgb(var(--accent)/0.11)),#0F0F0F] p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-[2px]", className)}
+      className={cn("m-auto w-[calc(100%-32px)] border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent,153_128_74)/0.11),rgb(var(--accent,153_128_74)/0.11)),#0F0F0F] p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-[2px]", className)}
     >
       {open && children}
     </dialog>

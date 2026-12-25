@@ -11,13 +11,13 @@ import { PHASES } from "./data";
 
 const STAGE_CHIP: Record<SubAccount["stage"], string> = {
   "Challenge Phase": "border-l-[1.5px] border-[#3253F5] bg-[#3253F5]/[0.18] text-white",
-  "Funded Stage": "border-l-[1.5px] border-[#1CB779] bg-[#1CB779]/[0.15] text-[#1CB779]",
+  "Funded Stage": "border-l-[1.5px] border-[#1CB75A] bg-[#1CB75A]/[0.15] text-[#1CB75A]",
   Breached: "border-l-[1.5px] border-[#E14040] bg-[#E14040]/[0.15] text-[#E14040]",
   Demo: "border-l-[1.5px] border-gold-accent bg-gold-accent/[0.15] text-[#C9B27A]",
 };
 const STATUS_CHIP: Record<SubAccount["status"], string> = {
   Active: "border-white/30 bg-white/[0.06] text-white/70",
-  Passed: "border-[#1CB779] bg-[#1CB779]/[0.12] text-[#1CB779]",
+  Passed: "border-[#1CB75A] bg-[#1CB75A]/[0.12] text-[#1CB75A]",
   Breached: "border-[#E14040] bg-[#E14040]/[0.12] text-[#E14040]",
 };
 
