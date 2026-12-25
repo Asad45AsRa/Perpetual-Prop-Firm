@@ -95,6 +95,15 @@ function TerminalNotice({ title, titleClass, children, actions, onDismiss }: { t
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onDismiss]);
+  // The page behind the notice does not scroll while it is shown (same as the popups)
+  useEffect(() => {
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = before;
+    };
+  }, []);
   return (
     <div onClick={(e) => e.target === e.currentTarget && onDismiss()} className="fixed inset-0 z-50 flex items-center justify-center bg-ink/70 px-[12px] backdrop-blur-[3px]">
       <div role="alertdialog" aria-modal="true" aria-labelledby="terminal-notice-title" aria-describedby="terminal-notice-text" className="w-full max-w-[380px] border border-gold-accent/20 [background:linear-gradient(rgb(var(--accent)/0.11),rgb(var(--accent)/0.11)),#0F0F0F] px-[16px] pb-[16px] pt-[22px] text-center shadow-[0_20px_60px_rgba(0,0,0,0.5)]">
