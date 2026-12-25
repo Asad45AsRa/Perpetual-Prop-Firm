@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, CandlestickChart } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -120,6 +120,34 @@ const BREACH_LIMIT: Record<string, string> = { DAILY_LOSS_BREACH: "Daily Loss Li
 export function TerminalPage() {
   const [accountId, setAccountId] = useTabState<string>("account", DEFAULT_ACCOUNT_ID);
   const [bookOpen, setBookOpen] = useState(true);
+  // Order panel scrolls on its own (no chaining to the page), so it must end inside the viewport from wherever it sits:
+  // before it sticks its top is below the header, after sticking it is 10px.
+  const panelEl = useRef<HTMLDivElement | null>(null);
+  const fitPanel = useRef(() => {});
+  // Callback ref: the panel mounts after the first render (accounts loading), so fit it when it appears
+  const panelRef = useCallback((el: HTMLDivElement | null) => {
+    panelEl.current = el;
+    if (el) fitPanel.current();
+  }, []);
+  useEffect(() => {
+    let frame = 0;
+    const fit = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const el = panelEl.current;
+        if (el) el.style.setProperty("--panel-max", `${Math.max(200, window.innerHeight - Math.max(el.getBoundingClientRect().top, 10) - 10)}px`);
+      });
+    };
+    fitPanel.current = fit;
+    fit();
+    window.addEventListener("scroll", fit, { passive: true });
+    window.addEventListener("resize", fit);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
+    };
+  }, []);
   // Price clicked in the order book (n makes a repeat click on the same price count again)
   const [pickedPrice, setPickedPrice] = useState<{ price: number; n: number; symbol: string; size?: number } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -266,7 +294,7 @@ export function TerminalPage() {
             </div>
           </div>
 
-          <div className={cn(onlyOn("Trade"), "min-w-0 xl:sticky xl:top-[10px] xl:row-span-2 xl:row-start-1 xl:max-h-[calc(100vh-20px)] xl:self-start xl:overflow-y-auto xl:overscroll-contain xl:[scrollbar-width:none] xl:[&::-webkit-scrollbar]:hidden", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
+          <div ref={panelRef} className={cn(onlyOn("Trade"), "min-w-0 xl:sticky xl:top-[10px] xl:row-span-2 xl:row-start-1 xl:max-h-[var(--panel-max,calc(100vh-20px))] xl:self-start xl:overflow-y-auto xl:overscroll-contain xl:[scrollbar-width:none] xl:[&::-webkit-scrollbar]:hidden", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
             <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} pickedPrice={pickedPrice} pickedSide={pickedSide} />
           </div>
 

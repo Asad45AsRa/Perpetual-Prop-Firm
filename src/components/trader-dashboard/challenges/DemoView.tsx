@@ -90,7 +90,7 @@ export function DemoView() {
           </button>
           <p role="status" className="mt-[10px] text-[12px] text-white/40">
             {error ? (
-              <span className="text-[#C71919]">{error}</span>
+              <span className="text-[#E14040]">{error}</span>
             ) : demo ? (
               <>Your demo account #PE-{demo.id.slice(-4).toUpperCase()} is ready. Demo profits aren&apos;t payable.</>
             ) : (

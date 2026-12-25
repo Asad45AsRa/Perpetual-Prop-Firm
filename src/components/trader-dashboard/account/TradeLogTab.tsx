@@ -58,7 +58,7 @@ export function TradeLogTab({ trades, loading = false, accountLabel = "Perpeye" 
                   <MarketIcon market={t.market} />
                   <span>
                     <span className="block text-[13px] leading-[1.2] text-white">{t.market}</span>
-                    <span className={cn("block text-[11px] leading-[1.3]", t.side === "Long" ? "text-[#47a847]" : "text-[#C71919]")}>{t.side}</span>
+                    <span className={cn("block text-[11px] leading-[1.3]", t.side === "Long" ? "text-[#1CB779]" : "text-[#E14040]")}>{t.side}</span>
                   </span>
                 </td>
                 <td>{t.opened}</td>
@@ -85,7 +85,7 @@ export function TradeLogTab({ trades, loading = false, accountLabel = "Perpeye" 
         </table>
         {rows.length === 0 && <p className="border-t-[0.7px] border-white/[0.06] py-10 text-center text-[13px] text-white/50">{loading ? "Loading trades…" : `No ${filter === "All" ? "closed" : filter.toLowerCase()} trades yet.`}</p>}
       </div>
-      <p role="status" className="px-[16px] pb-[10px] text-[11px] text-[#47a847] empty:hidden">
+      <p role="status" className="px-[16px] pb-[10px] text-[11px] text-[#1CB779] empty:hidden">
         {notice}
       </p>
       {/* Same PnL card as the terminal (16:9 / 1:1, Return % or P&L $, Download PNG) */}

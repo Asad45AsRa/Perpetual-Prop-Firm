@@ -32,10 +32,10 @@ function Row({ t, you, cols }: { t: TraderRow; you?: boolean; cols: string }) {
         <Avatar src={t.avatar} />
         <span className="truncate">{t.name}</span>
       </span>
-      <span className="text-[#47a847]">{t.pnl}</span>
+      <span className="text-[#1CB779]">{t.pnl}</span>
       <span className="text-white/70">{t.winRate}</span>
       <span className="text-white/70">{t.volume}</span>
-      <span className="text-right text-[#47a847]">{t.trades}</span>
+      <span className="text-right text-[#1CB779]">{t.trades}</span>
     </li>
   );
 }

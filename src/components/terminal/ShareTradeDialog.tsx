@@ -26,7 +26,7 @@ type Ratio = "16:9" | "1:1";
 const SIZE: Record<Ratio, [number, number]> = { "16:9": [596, 336], "1:1": [420, 420] };
 const SCALE = 2; // exported PNG is 2x the design size
 const GREEN = "#1CB779";
-const RED = "#D64343";
+const RED = "#E14040";
 
 /** Card figures from a fill. A SELL that realizes P&L closed a long, a BUY closed a short; a fill without P&L opened a position. */
 export function cardFigures(t: ShareTrade) {
@@ -99,7 +99,7 @@ async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, 
   ctx.font = `7px ${font}`;
   const side = f.posLong ? "LONG" : "SHORT";
   const sideW = ctx.measureText(side).width + 14;
-  ctx.fillStyle = f.posLong ? "rgba(28,183,121,0.15)" : "rgba(214,67,67,0.15)";
+  ctx.fillStyle = f.posLong ? "rgba(28,183,121,0.15)" : "rgba(225,64,64,0.15)";
   ctx.fillRect(29 + symW + 8, top - 12, sideW, 15);
   text(side, 29 + symW + 8 + sideW / 2, top - 2, 7, f.posLong ? GREEN : RED, "center");
 

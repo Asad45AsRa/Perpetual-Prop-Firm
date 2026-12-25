@@ -53,7 +53,7 @@ export function LifetimeStats({ wide }: { wide?: boolean } = {}) {
             <dd
               className={cn(
                 "mt-[6px] text-[16px] leading-[1.2]",
-                s.tone === "green" ? "text-[#47a847]" : s.tone === "red" ? "text-[#C71919]" : "text-white",
+                s.tone === "green" ? "text-[#1CB779]" : s.tone === "red" ? "text-[#E14040]" : "text-white",
               )}
             >
               {s.value}

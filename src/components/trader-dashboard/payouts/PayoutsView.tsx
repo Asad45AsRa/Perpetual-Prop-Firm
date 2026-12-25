@@ -152,7 +152,7 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
 
         <span className="text-white/50">Available</span>
         <span className="flex flex-wrap items-center gap-[10px]">
-          <span className="w-fit bg-[#47a847]/[0.12] px-[10px] py-[7px] text-[13px] text-[#47a847]">{info ? money0(available) : "…"}</span>
+          <span className="w-fit bg-[#1CB779]/[0.12] px-[10px] py-[7px] text-[13px] text-[#1CB779]">{info ? money0(available) : "…"}</span>
           {info && <span className="text-[11px] text-white/40">Minimum {money0(min)} · your share {info.profitSplitPct}% · one payout per {info.cooldownHours}h</span>}
         </span>
 
@@ -208,7 +208,7 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
 
         <div className="col-span-2 mt-[6px]">
           {error && (
-            <p id="payout-error" role="alert" className="mb-[8px] text-[11px] text-[#C71919]">
+            <p id="payout-error" role="alert" className="mb-[8px] text-[11px] text-[#E14040]">
               {error}
             </p>
           )}
@@ -219,7 +219,7 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
           >
             {busy ? "Requesting…" : "Request Payout"}
           </button>
-          <p role="status" className="mt-[8px] min-h-[15px] text-[11px] text-[#47a847]">
+          <p role="status" className="mt-[8px] min-h-[15px] text-[11px] text-[#1CB779]">
             {notice}
           </p>
         </div>
@@ -284,7 +284,7 @@ function History({ rows }: { rows: TraderPayout[] }) {
                 <td>{r.plan}</td>
                 <td>{money0(r.amount)}</td>
                 <td>{r.split}%</td>
-                <td className="text-[#47a847]">{money0(r.afterSplit ?? (r.amount * r.split) / 100)}</td>
+                <td className="text-[#1CB779]">{money0(r.afterSplit ?? (r.amount * r.split) / 100)}</td>
                 <td>{r.method}</td>
                 <td className="text-right">
                   <StatusChip tone={r.status === "Pending" ? "amber" : r.status === "Paid" ? "green" : "muted"} className="h-[22px] text-[12px] leading-normal">

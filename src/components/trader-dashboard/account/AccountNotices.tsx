@@ -19,7 +19,7 @@ export function AccountNotices({ risk }: { risk: ApiRisk | null }) {
   return (
     <div className="flex flex-col gap-[10px] empty:hidden">
       {!breached && level && (
-        <p role="status" className={cn("border-l-[1.5px] px-[16px] py-[10px] text-[13px]", risk.usage.level === "CRITICAL" ? "border-[#C71919] bg-[#C71919]/[0.12] text-[#C71919]" : "border-gold-accent bg-gold-accent/10 text-[#C9B27A]")}>
+        <p role="status" className={cn("border-l-[1.5px] px-[16px] py-[10px] text-[13px]", risk.usage.level === "CRITICAL" ? "border-[#E14040] bg-[#E14040]/[0.12] text-[#E14040]" : "border-gold-accent bg-gold-accent/10 text-[#C9B27A]")}>
           {level}
         </p>
       )}

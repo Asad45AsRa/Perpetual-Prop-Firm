@@ -22,15 +22,15 @@ const TOTAL_ICONS = {
 } as const;
 
 const STAGE_CHIP: Record<AccountStage, string> = {
-  "Challenge Phase": "border-l-[1.5px] border-[#3B6BE8] bg-[#3B6BE8]/[0.14] text-[#7EA2FF]",
-  "Funded Stage": "border-l-[1.5px] border-[#47a847] bg-[#47a847]/[0.12] text-[#47a847]",
-  Breached: "border-l-[1.5px] border-[#C71919] bg-[#C71919]/[0.12] text-[#C71919]",
+  "Challenge Phase": "border-l-[1.5px] border-[#3253F5] bg-[#3253F5]/[0.14] text-[#3253F5]",
+  "Funded Stage": "border-l-[1.5px] border-[#1CB779] bg-[#1CB779]/[0.12] text-[#1CB779]",
+  Breached: "border-l-[1.5px] border-[#E14040] bg-[#E14040]/[0.12] text-[#E14040]",
   Demo: "border-l-[1.5px] border-gold-accent bg-gold-accent/[0.15] text-[#C9B27A]",
 };
 
 /** Small progress ring with the % inside; red once a drawdown limit is fully used. */
 // Figma rule colours: daily = blue, max = red, target = green.
-const RING_COLOR: Record<string, string> = { "Daily DD": "#3B6BE8", "Max DD": "#E5484D", "Profit Target": "#47a847" };
+const RING_COLOR: Record<string, string> = { "Daily DD": "#3253F5", "Max DD": "#E14040", "Profit Target": "#1CB779" };
 
 function Ring({ gauge }: { gauge: Gauge }) {
   const r = 20;

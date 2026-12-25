@@ -5,11 +5,11 @@ import { SiBinance, SiBitcoin, SiEthereum, SiSolana } from "react-icons/si";
 import { cn } from "@/lib/utils";
 import { Panel, PanelTitle } from "@/components/affiliate-dashboard/Panel";
 
-export const GREEN = "#47a847";
-export const RED = "#C71919";
-export const BLUE = "#3B6BE8";
+export const GREEN = "#1CB779";
+export const RED = "#E14040";
+export const BLUE = "#3253F5";
 
-export const toneText = (tone?: "green" | "red") => (tone === "green" ? "text-[#47a847]" : tone === "red" ? "text-[#C71919]" : "text-white");
+export const toneText = (tone?: "green" | "red") => (tone === "green" ? "text-[#1CB779]" : tone === "red" ? "text-[#E14040]" : "text-white");
 
 /** "$1,234.56" / "+$1,234.56" / "-$1,234.56" (Figma uses a true minus in the trade log, kept as ASCII here for copy/paste). */
 export const usd = (n: number, signed = false) =>
@@ -126,7 +126,7 @@ export function SideChip({ side }: { side: "Long" | "Short" }) {
     <span
       className={cn(
         "inline-flex h-[30px] items-center px-[11px] text-[12px] leading-none",
-        side === "Long" ? "bg-[#47a847]/[0.15] text-[#47a847]" : "bg-[#C71919]/[0.15] text-[#C71919]",
+        side === "Long" ? "bg-[#1CB779]/[0.15] text-[#1CB779]" : "bg-[#E14040]/[0.15] text-[#E14040]",
       )}
     >
       {side}

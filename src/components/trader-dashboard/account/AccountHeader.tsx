@@ -10,15 +10,15 @@ import { subAccounts, type SubAccount } from "../data";
 import { PHASES } from "./data";
 
 const STAGE_CHIP: Record<SubAccount["stage"], string> = {
-  "Challenge Phase": "border-l-[1.5px] border-[#3B6BE8] bg-[#3B6BE8]/[0.18] text-white",
-  "Funded Stage": "border-l-[1.5px] border-[#47a847] bg-[#47a847]/[0.15] text-[#47a847]",
-  Breached: "border-l-[1.5px] border-[#C71919] bg-[#C71919]/[0.15] text-[#C71919]",
+  "Challenge Phase": "border-l-[1.5px] border-[#3253F5] bg-[#3253F5]/[0.18] text-white",
+  "Funded Stage": "border-l-[1.5px] border-[#1CB779] bg-[#1CB779]/[0.15] text-[#1CB779]",
+  Breached: "border-l-[1.5px] border-[#E14040] bg-[#E14040]/[0.15] text-[#E14040]",
   Demo: "border-l-[1.5px] border-gold-accent bg-gold-accent/[0.15] text-[#C9B27A]",
 };
 const STATUS_CHIP: Record<SubAccount["status"], string> = {
   Active: "border-white/30 bg-white/[0.06] text-white/70",
-  Passed: "border-[#47a847] bg-[#47a847]/[0.12] text-[#47a847]",
-  Breached: "border-[#C71919] bg-[#C71919]/[0.12] text-[#C71919]",
+  Passed: "border-[#1CB779] bg-[#1CB779]/[0.12] text-[#1CB779]",
+  Breached: "border-[#E14040] bg-[#E14040]/[0.12] text-[#E14040]",
 };
 
 /** Account switcher: "Account #PE-1 ▾" button with an Active/Inactive tabbed list (Figma frame 2131332266). */

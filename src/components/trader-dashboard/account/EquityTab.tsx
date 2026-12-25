@@ -30,7 +30,7 @@ export function StatTiles({ items }: { items: { label: string; value: string; su
       {items.map((s) => (
         <div key={s.label} className="border-b-[1.5px] border-gold-accent bg-white/[0.06] px-[15px] pb-[13px] pt-[15px]">
           <dt className="text-[13px] uppercase leading-[1.3] text-white/60 sm:text-[14px]">{s.label}</dt>
-          <dd className={cn("mt-[3px] text-[18px] leading-[1.3] sm:text-[20px]", s.tone === "green" ? "text-[#47a847]" : s.tone === "red" ? "text-[#C71919]" : "text-white")}>{s.value}</dd>
+          <dd className={cn("mt-[3px] text-[18px] leading-[1.3] sm:text-[20px]", s.tone === "green" ? "text-[#1CB779]" : s.tone === "red" ? "text-[#E14040]" : "text-white")}>{s.value}</dd>
           {s.sub && <dd className="mt-[3px] text-[12px] leading-[1.3] text-white/50 sm:text-[13px]">{s.sub}</dd>}
         </div>
       ))}
@@ -133,7 +133,7 @@ function BalanceChart({ series, state }: { series?: SeriesPoint[]; state?: "load
               ))}
             </div>
             {state === "loading" && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-white/50">Loading balance…</p>}
-            {state === "error" && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-[#C71919]">Balance history could not be loaded.</p>}
+            {state === "error" && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-[#E14040]">Balance history could not be loaded.</p>}
           </div>
           <div aria-hidden className="relative mt-[10px] h-[14px]">
             {pts.map((p, i) =>
@@ -246,13 +246,13 @@ function RiskRules({ accountName, risk, equity = null }: { accountName: string; 
         label="Daily Drawdown"
         pct={r.daily.pct}
         color={BLUE}
-        lines={[{ text: r.daily.today }, { text: r.daily.left, className: r.daily.leftDanger ? "text-[#C71919]" : "text-[#5B86F5]" }]}
+        lines={[{ text: r.daily.today }, { text: r.daily.left, className: r.daily.leftDanger ? "text-[#E14040]" : "text-[#3253F5]" }]}
       />
       <div className="flex items-center justify-between bg-ink/60 px-[16px] py-[10px] text-[12px]">
         <span className="text-white/40">Start of the day balance</span>
         <span className="text-[14px] text-white">{usd(r.startOfDayBalance).replace(".00", "")}</span>
       </div>
-      <RuleRow label="Max Drawdown" pct={r.max.pct} color={RED} lines={[{ text: r.max.total }, { text: r.max.left, className: r.max.leftDanger ? "text-[#C71919]" : "text-[#C71919]" }]} />
+      <RuleRow label="Max Drawdown" pct={r.max.pct} color={RED} lines={[{ text: r.max.total }, { text: r.max.left, className: r.max.leftDanger ? "text-[#E14040]" : "text-[#E14040]" }]} />
       <div className="mx-[16px] border-t-[0.7px] border-white/[0.06]" />
       <RuleRow
         label="Profit Target"
@@ -260,7 +260,7 @@ function RiskRules({ accountName, risk, equity = null }: { accountName: string; 
         color={GREEN}
         lines={[
           // A negative closed net is a loss colour, never green
-          { text: r.target.reached, className: r.target.reachedNegative ? "text-[#C71919]" : "text-[#47a847]" },
+          { text: r.target.reached, className: r.target.reachedNegative ? "text-[#E14040]" : "text-[#1CB779]" },
           { text: r.target.toGo, className: "text-white" },
           ...(r.target.projected ? [{ text: r.target.projected }] : []),
         ]}
@@ -333,7 +333,7 @@ function LivePositions({ rows = livePositions, unrealizedPnl = unrealized }: { r
                 <span>{p.size}</span>
                 <span>{usd(p.entry)}</span>
                 <span>{usd(p.mark)}</span>
-                <span className={p.pnl >= 0 ? "text-[#47a847]" : "text-[#C71919]"}>
+                <span className={p.pnl >= 0 ? "text-[#1CB779]" : "text-[#E14040]"}>
                   {usd(p.pnl, true).replace("+", "")} ({p.roe >= 0 ? "+" : ""}
                   {p.roe}%)
                 </span>
@@ -354,7 +354,7 @@ function LivePositions({ rows = livePositions, unrealizedPnl = unrealized }: { r
           {rows.length === 0 && <p className="border-t-[0.7px] border-white/[0.06] py-8 text-center text-[13px] text-white/50">No open positions.</p>}
         </div>
       </div>
-      <p role="status" className="min-h-0 px-[16px] text-[11px] text-[#47a847] empty:hidden">
+      <p role="status" className="min-h-0 px-[16px] text-[11px] text-[#1CB779] empty:hidden">
         {notice}
       </p>
     </Card>
@@ -431,18 +431,18 @@ function Calendar({ pnlByDay = calendarPnl, start = CALENDAR_START, today = CALE
                         className={cn(
                           "h-[64px] border-[0.7px] p-[6px] align-top",
                           // Translucent fills so the page background shows through (was solid).
-                          pnl === undefined ? "border-white/[0.06] bg-white/[0.02]" : pnl >= 0 ? "border-[#47a847]/20 bg-[#47a847]/[0.22]" : "border-[#C71919]/25 bg-[#C71919]/[0.22]",
+                          pnl === undefined ? "border-white/[0.06] bg-white/[0.02]" : pnl >= 0 ? "border-[#1CB779]/20 bg-[#1CB779]/[0.22]" : "border-[#E14040]/25 bg-[#E14040]/[0.22]",
                           key === today && "border-gold-accent/60",
                         )}
                       >
                         <span className="block text-[10px] leading-none text-white/60">{String(d).padStart(2, "0")}</span>
-                        {pnl !== undefined && <span className={cn("mt-[16px] block text-[11px] leading-none", pnl >= 0 ? "text-[#7BD77B]" : "text-[#C71919]")}>{fmt(pnl)}</span>}
+                        {pnl !== undefined && <span className={cn("mt-[16px] block text-[11px] leading-none", pnl >= 0 ? "text-[#1CB779]" : "text-[#E14040]")}>{fmt(pnl)}</span>}
                       </td>
                     );
                   })}
                   <td className="h-[64px] border-[0.7px] border-gold-accent/20 bg-gold-accent/[0.08] p-[6px] align-top">
                     <span className="block text-[10px] leading-none text-[#C9B27A]">Week {w + 1}</span>
-                    {traded && <span className={cn("mt-[16px] block text-[11px] leading-none", total >= 0 ? "text-[#7BD77B]" : "text-[#C71919]")}>{fmt(total)}</span>}
+                    {traded && <span className={cn("mt-[16px] block text-[11px] leading-none", total >= 0 ? "text-[#1CB779]" : "text-[#E14040]")}>{fmt(total)}</span>}
                   </td>
                 </tr>
               );
@@ -469,7 +469,7 @@ function MarketMix({ rows = marketMix, note }: { rows?: { market: string; trades
                 </span>
               </span>
             </span>
-            <span className={cn("text-[14px]", m.pnl >= 0 ? "text-[#47a847]" : "text-[#C71919]")}>{usd(m.pnl, true)}</span>
+            <span className={cn("text-[14px]", m.pnl >= 0 ? "text-[#1CB779]" : "text-[#E14040]")}>{usd(m.pnl, true)}</span>
           </li>
         ))}
       </ul>
