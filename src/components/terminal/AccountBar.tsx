@@ -9,6 +9,7 @@ import { LifetimePayoutsPill, SignedInUserMenu } from "@/components/trader-dashb
 import { TRADE_COLORS, fmtUsd, terminalAccounts, type TerminalAccount } from "./data";
 import { Divider, Ring, Stat } from "./ui";
 import { useMask } from "./TradingPrefs";
+import { isLive } from "./tradingApi";
 
 /** Figma account switcher: Active / Inactive tabs, then one row per account (name + size · plan · split). */
 function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAccount; accounts: TerminalAccount[]; onSelect: (id: string) => void }) {
@@ -90,11 +91,17 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
 }
 
 /** Figma top bar: account switcher, status, account stats, the three limit rings, payouts, bell and profile. */
+// used = share of the rule used (0-100), rate = the rule as % of the account -> "0.68%" of the account
+const ofAccount = (used: number, rate?: number) => (rate ? `${+((used * rate) / 100).toFixed(2)}%` : undefined);
+const ruleLabel = (label: string, rate?: number) => (rate ? `${label} · ${+rate.toFixed(2)}%` : label);
+
 export function AccountBar({ account, accounts = terminalAccounts, onSelect, onMenu }: { account: TerminalAccount; accounts?: TerminalAccount[]; onSelect: (id: string) => void; onMenu: () => void }) {
   const mask = useMask();
+  // Rule sizes as % of the account (live accounts only; demo rings keep plain %)
+  const rates = isLive(account) ? { daily: account.dailyLossRatePct, dd: account.maxDdRatePct, target: account.profitRatePct } : null;
   return (
-    <header className="relative flex flex-wrap items-center gap-[8px] border border-gold-accent/[0.13] bg-[#0a0805] bg-cover bg-center [background-image:var(--bar-mobile)] md:[background-image:var(--bar-desktop)] px-[10px] py-[16px] md:h-[74px] md:flex-nowrap md:gap-[11px] md:px-[14px] md:py-0">
-      {/* Figma bar artwork per theme: --bar-mobile / --bar-desktop are set on the terminal root (themeVars) */}
+    <header className="relative flex flex-wrap items-center gap-[8px] border border-gold-accent/[0.13] bg-[#0a0805] bg-cover bg-center max-md:bg-[length:100%_100%] [background-image:var(--bar-mobile)] md:[background-image:var(--bar-desktop)] px-[10px] py-[16px] md:h-[74px] md:flex-nowrap md:gap-[11px] md:px-[14px] md:py-0">
+      {/* Figma bar artwork per theme: --bar-mobile / --bar-desktop are set on the terminal root (themeVars). Phones stretch the 469x74 art to the taller two-row header so its edge glow is not cropped. */}
       <button
         type="button"
         onClick={onMenu}
@@ -104,10 +111,11 @@ export function AccountBar({ account, accounts = terminalAccounts, onSelect, onM
         <Menu className="h-5 w-5" />
       </button>
 
-      <div className="relative flex shrink-0 items-center gap-[8px] md:gap-[11px]">
+      {/* Phones: the Breached chip sits under the account picker so the top row keeps its layout */}
+      <div className="relative flex shrink-0 flex-col items-start gap-[4px] md:flex-row md:items-center md:gap-[11px]">
         <AccountSwitcher account={account} accounts={accounts} onSelect={onSelect} />
         {account.breached && (
-          <span className="flex h-[34px] items-center border-l border-trade-short bg-[rgba(255,70,70,0.07)] px-[10px] text-[12px] text-trade-short">Breached</span>
+          <span className="flex h-[20px] items-center border-l border-trade-short bg-[rgba(255,70,70,0.07)] px-[8px] text-[11px] text-trade-short md:h-[34px] md:px-[10px] md:text-[12px]">Breached</span>
         )}
       </div>
 
@@ -121,13 +129,14 @@ export function AccountBar({ account, accounts = terminalAccounts, onSelect, onM
         <Divider className="h-[43px]" />
         <Stat label="Net realized P&L" value={mask(fmtUsd(account.netRealizedPnl).replace("−$", "$-"))} />
         <Divider className="h-[43px]" />
-        <Ring value={account.dailyLoss} color={TRADE_COLORS.blue} label="Daily Loss" />
+        {/* The full circle is the rule (e.g. 10% target): 1% made of a 10% target fills 10%. Centre = % of the account, label = the rule. */}
+        <Ring value={account.dailyLoss} color={TRADE_COLORS.blue} label={ruleLabel("Daily Loss", rates?.daily)} text={ofAccount(account.dailyLoss, rates?.daily)} />
         <Divider className="h-[43px]" />
-        <Ring value={account.maxDd} color={TRADE_COLORS.short} label="Max DD" />
+        <Ring value={account.maxDd} color={TRADE_COLORS.short} label={ruleLabel("Max DD", rates?.dd)} text={ofAccount(account.maxDd, rates?.dd)} />
         {account.profitTargetEnabled !== false && (
           <>
             <Divider className="h-[43px]" />
-            <Ring value={account.profitTarget} color={TRADE_COLORS.long} label="Profit Target" />
+            <Ring value={account.profitTarget} color={TRADE_COLORS.long} label={ruleLabel("Profit Target", rates?.target)} text={ofAccount(account.profitTarget, rates?.target)} />
           </>
         )}
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { CandlestickChart } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CandlestickChart } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { TraderSidebar } from "@/components/trader-dashboard/TraderSidebar";
@@ -49,13 +49,15 @@ function MobileTabBar({ value, onChange, positions, quick, symbol }: { value: Mo
   return (
     <nav aria-label="Terminal panels" className="fixed inset-x-0 bottom-0 z-40 bg-gold-accent/25 px-[21px] py-[8px] backdrop-blur-[18px] xl:hidden">
       {quick && (
-        <div className="mx-auto mb-[8px] grid max-w-[620px] grid-cols-2 gap-[8px]">
-          {/* Compact rounded side buttons (Hyperliquid-style reference): bold side, small symbol */}
-          <button type="button" onClick={() => quick("long")} className="flex h-[38px] items-center justify-center gap-[6px] rounded-[6px] bg-trade-long text-[14px] font-semibold text-white shadow-[0_2px_10px_rgba(28,183,121,0.25)] transition-colors hover:bg-trade-long/90 active:scale-[0.98]">
-            Long <span className="text-[11px] font-normal text-white/75">{symbol}</span>
+        <div className="mx-auto mb-[8px] grid max-w-[620px] grid-cols-2 gap-[6px] bg-[rgba(15,15,15,0.85)] p-[5px]">
+          {/* Same look as the order form's Long / Short toggle (tinted fill, coloured text, arrow), symbol small beside */}
+          <button type="button" onClick={() => quick("long")} className="flex h-[38px] items-center justify-center gap-[6px] bg-trade-long/15 text-[13px] text-trade-long transition-colors hover:bg-trade-long/25 active:scale-[0.98]">
+            <ArrowUpRight aria-hidden className="h-[14px] w-[14px]" />
+            Long <span className="text-[11px] text-trade-long/70">{symbol}</span>
           </button>
-          <button type="button" onClick={() => quick("short")} className="flex h-[38px] items-center justify-center gap-[6px] rounded-[6px] bg-trade-short text-[14px] font-semibold text-white shadow-[0_2px_10px_rgba(225,64,64,0.25)] transition-colors hover:bg-trade-short/90 active:scale-[0.98]">
-            Short <span className="text-[11px] font-normal text-white/75">{symbol}</span>
+          <button type="button" onClick={() => quick("short")} className="flex h-[38px] items-center justify-center gap-[6px] bg-trade-short/15 text-[13px] text-trade-short transition-colors hover:bg-trade-short/25 active:scale-[0.98]">
+            <ArrowDownRight aria-hidden className="h-[14px] w-[14px]" />
+            Short <span className="text-[11px] text-trade-short/70">{symbol}</span>
           </button>
         </div>
       )}
@@ -141,7 +143,12 @@ export function TerminalPage() {
     const root = document.documentElement;
     const vars = Object.entries(themeVars(theme));
     for (const [k, v] of vars) root.style.setProperty(k, v);
-    return () => vars.forEach(([k]) => root.style.removeProperty(k));
+    // Scrollbars follow the theme only while the terminal is open (globals.css .terminal-theme)
+    root.classList.add("terminal-theme");
+    return () => {
+      vars.forEach(([k]) => root.style.removeProperty(k));
+      root.classList.remove("terminal-theme");
+    };
   }, [theme]);
   // Real accounts from the backend. Until they load (or when nobody is signed in) the demo accounts stay, exactly as before.
   const { metas, status } = useTradingAccounts();
@@ -215,7 +222,7 @@ export function TerminalPage() {
         <TraderSidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
       </div>
 
-      <main className={cn("min-w-0 flex-1 px-[10px] pt-[10px] lg:pt-[23px] xl:pb-[10px]", showQuick ? "pb-[134px]" : "pb-[80px]")}>
+      <main className={cn("min-w-0 flex-1 px-[10px] pt-[10px] lg:pt-[23px] xl:pb-[10px]", showQuick ? "pb-[144px]" : "pb-[80px]")}>
         <h1 className="sr-only">Trading terminal</h1>
         {/* No account: the demo figures in the bar are not the user's, so they are dimmed with the rest */}
         <div className={cn(showNoAccount && "opacity-40 blur-[3px]")}>
@@ -259,7 +266,7 @@ export function TerminalPage() {
             </div>
           </div>
 
-          <div className={cn(onlyOn("Trade"), "min-w-0 xl:sticky xl:top-[10px] xl:row-span-2 xl:row-start-1 xl:max-h-[calc(100vh-20px)] xl:self-start xl:overflow-y-auto xl:[scrollbar-width:none] xl:[&::-webkit-scrollbar]:hidden", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
+          <div className={cn(onlyOn("Trade"), "min-w-0 xl:sticky xl:top-[10px] xl:row-span-2 xl:row-start-1 xl:max-h-[calc(100vh-20px)] xl:self-start xl:overflow-y-auto xl:overscroll-contain xl:[scrollbar-width:none] xl:[&::-webkit-scrollbar]:hidden", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
             <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} pickedPrice={pickedPrice} pickedSide={pickedSide} />
           </div>
 

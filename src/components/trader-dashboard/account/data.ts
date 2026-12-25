@@ -152,6 +152,8 @@ export type ClosedTrade = {
   fees: number;
   funding: number;
   net: number;
+  /** Live trades only: what the share card needs (closing side, exit price, size) */
+  card?: { side: "BUY" | "SELL"; price: number; size: number; realizedPnl: number; fee: number; createdAt: string };
 };
 
 export const tradeLog: ClosedTrade[] = [

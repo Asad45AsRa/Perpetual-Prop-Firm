@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Download, Plus, Share2, SlidersHorizontal } from "lucide-react";
+import { Download, Plus, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { cancelAllOrders, cancelOrder, closeAllPositions, closePosition, errorText, isLive, useRisk, type ApiFill, type ApiFunding, type ApiOrder, type ApiPosition, type LiveAccount } from "./tradingApi";
 import {
@@ -126,7 +126,7 @@ function liveTable(tab: PositionTab, { data, symbol, closing, onClose, onCloseAl
               <span className="flex items-center gap-[6px]">
                 <span className={pnl < 0 ? "text-trade-short" : pnl > 0 ? "text-trade-long" : "text-white"}>{fmtUsd(pnl)}</span>
                 <button type="button" onClick={() => onSharePosition(p, roe)} aria-label={`Share ${p.symbol} position`} className="text-white/50 hover:text-white">
-                  <Share2 aria-hidden className="h-[13px] w-[13px]" />
+                  <Download aria-hidden className="h-[14px] w-[14px]" strokeWidth={1.5} />
                 </button>
               </span>
               <span className="text-[11px] text-white/50">
@@ -567,7 +567,7 @@ export function PositionsPanel({ account, market: current, data = null }: { acco
                     {roe.toFixed(2)}%
                   </span>
                   <button type="button" onClick={() => sharePosition(p, roe)} aria-label={`Share ${p.symbol} position`} className="text-white/50 hover:text-white">
-                    <Share2 aria-hidden className="h-[14px] w-[14px]" />
+                    <Download aria-hidden className="h-[16px] w-[16px]" strokeWidth={1.5} />
                   </button>
                 </div>
                 <dl className="mt-[14px] grid grid-cols-3 gap-[8px] text-[12px]">

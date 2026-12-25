@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ShareTradeDialog, type ShareTrade } from "@/components/terminal/ShareTradeDialog";
 import { AccountSelect } from "../AccountSelect";
 import { TRADE_FILTERS, tradeLog, type ClosedTrade, type TradeFilter } from "./data";
 import { useShare } from "./EquityTab";
@@ -11,10 +12,11 @@ import { Card, MarketIcon, usd } from "./ui";
 const COLS = "grid grid-cols-[minmax(96px,1fr)_130px_130px_70px_90px_70px_70px_90px_44px] items-center gap-x-[12px]";
 
 /** Figma "Trade Log" tab (frame 1669:3245): closed trades with UTC open/close, duration, gross, fees, funding, net and share. */
-export function TradeLogTab({ trades, loading = false }: { trades?: ClosedTrade[]; loading?: boolean }) {
+export function TradeLogTab({ trades, loading = false, accountLabel = "Perpeye" }: { trades?: ClosedTrade[]; loading?: boolean; accountLabel?: string }) {
   const log = trades ?? tradeLog;
   const [filter, setFilter] = useState<TradeFilter>("All");
   const { share, notice } = useShare();
+  const [card, setCard] = useState<ShareTrade | null>(null);
   const rows = filter === "All" ? log : log.filter((t) => t.side === filter);
   const summary = (t: ClosedTrade) => `${t.side} ${t.market} · opened ${t.opened} UTC · closed ${t.closed} UTC (${t.duration}) · gross ${usd(t.gross, true)} · fees ${usd(t.fees)} · funding ${usd(t.funding, true)} · net ${usd(t.net, true)}`;
 
@@ -70,7 +72,7 @@ export function TradeLogTab({ trades, loading = false }: { trades?: ClosedTrade[
                 <td className="text-right">
                   <button
                     type="button"
-                    onClick={() => share(summary(t))}
+                    onClick={() => (t.card ? setCard({ ...t.card, symbol: t.market, accountLabel }) : share(summary(t)))}
                     aria-label={`Share ${t.side} ${t.market} trade closed ${t.closed}`}
                     className="inline-flex h-[30px] w-[30px] items-center justify-center text-white/70 transition-colors hover:text-white"
                   >
@@ -86,6 +88,8 @@ export function TradeLogTab({ trades, loading = false }: { trades?: ClosedTrade[
       <p role="status" className="px-[16px] pb-[10px] text-[11px] text-[#47a847] empty:hidden">
         {notice}
       </p>
+      {/* Same PnL card as the terminal (16:9 / 1:1, Return % or P&L $, Download PNG) */}
+      <ShareTradeDialog trade={card} onClose={() => setCard(null)} />
     </Card>
   );
 }

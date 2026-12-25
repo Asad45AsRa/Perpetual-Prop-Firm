@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
 import { writesSettled } from "@/lib/api";
 
 // The build this tab is running (inlined at build time, see next.config.ts).
@@ -106,7 +107,14 @@ export function VersionWatcher() {
             Later
           </button>
         )}
-        <button type="button" onClick={updateNow} disabled={updating} className="h-[32px] bg-gold-accent px-[14px] text-[12px] font-medium text-black hover:bg-gold-accent/90 disabled:opacity-70">
+        {/* Site gold-gradient button (same as GoldButton), with a refresh glyph that spins while updating */}
+        <button
+          type="button"
+          onClick={updateNow}
+          disabled={updating}
+          className="inline-flex h-[32px] items-center gap-[6px] bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[14px] text-[12px] font-medium text-ink shadow-[0_4px_14px_rgba(153,128,74,0.35)] transition-[opacity,transform] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 active:scale-[0.98] disabled:opacity-70"
+        >
+          <RefreshCw aria-hidden className={updating ? "h-[13px] w-[13px] animate-spin" : "h-[13px] w-[13px]"} />
           {updating ? "Finishing order requests…" : "Update Now"}
         </button>
       </div>

@@ -73,7 +73,7 @@ export function AccountView() {
         targetPct={live ? Number(live.risk?.profitTarget.progressPct ?? 0) : undefined}
         paidOut={live ? payouts.some((p) => p.accountId === live.meta.id && ["APPROVED", "SENT", "CONFIRMED"].includes(p.status)) : false}
       />
-      {live && <AccountNotices accountId={live.meta.id} risk={live.risk} />}
+      {live && <AccountNotices risk={live.risk} />}
 
       <div role="tablist" aria-label="Account views" className="grid gap-[14px] border-[0.7px] border-white/[0.13] bg-white/[0.03] p-[17px] sm:grid-cols-3">
         {ACCOUNT_TABS.map((t) => (
@@ -98,7 +98,7 @@ export function AccountView() {
       <div id="acct-panel" role="tabpanel" aria-labelledby={`acct-tab-${tab}`}>
         {tab === "Equity & Live Positions" && <EquityTab accountName={account.name} live={live} />}
         {tab === "Stats & Discipline" && <StatsTab live={live} />}
-        {tab === "Trade Log" && <TradeLogTab trades={live ? closedTrades(live.history?.trades ?? []) : undefined} loading={!!live && !live.history} />}
+        {tab === "Trade Log" && <TradeLogTab trades={live ? closedTrades(live.history?.trades ?? []) : undefined} loading={!!live && !live.history} accountLabel={account.name} />}
       </div>
     </div>
   );

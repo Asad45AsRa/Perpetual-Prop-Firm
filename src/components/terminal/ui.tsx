@@ -107,7 +107,8 @@ export function PanelTabs<T extends string>({
 }
 
 /** Figma account-bar gauge: 48px ring, dark track, coloured arc from 12 o'clock. */
-export function Ring({ value, color, label }: { value: number; color: string; label: string }) {
+/** value = share of the limit used (0-100) = how much of the circle fills; text = what the centre shows (default value%). */
+export function Ring({ value, color, label, text }: { value: number; color: string; label: string; text?: string }) {
   const r = 21;
   const c = 2 * Math.PI * r;
   // A sliver stays visible at 0% so the gauge colour still reads (Figma shows a small cap).
@@ -119,7 +120,7 @@ export function Ring({ value, color, label }: { value: number; color: string; la
           <circle cx="24" cy="24" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4.5" />
           <circle cx="24" cy="24" r={r} fill="none" stroke={color} strokeWidth="4.5" strokeDasharray={`${(shown / 100) * c} ${c}`} />
         </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-[10px] text-white">{Math.round(value)}%</span>
+        <span className="absolute inset-0 flex items-center justify-center text-[10px] text-white">{text ?? `${Math.round(value)}%`}</span>
       </div>
       <span className="whitespace-nowrap text-[10px] leading-[1.3] text-white/50">{label}</span>
     </div>

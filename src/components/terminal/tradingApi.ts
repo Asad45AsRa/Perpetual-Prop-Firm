@@ -175,6 +175,7 @@ export type LiveAccount = TerminalAccount & {
   dailyLossRatePct: number;
   maxDdRoom: number;
   maxDdRatePct: number;
+  profitRatePct: number;
   profitRemaining: number;
   /** Profit-target progress if every open position were closed now (official progress uses closed results only). */
   profitProjectedPct: number;
@@ -243,6 +244,7 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     dailyLossRatePct: n(risk?.dailyLoss.ratePct),
     maxDdRoom: staticFloor !== null ? equity - staticFloor : n(risk?.staticDrawdown.room),
     maxDdRatePct: n(risk?.staticDrawdown.ratePct),
+    profitRatePct: n(risk?.profitTarget.ratePct),
     profitRemaining: n(risk?.profitTarget.remaining),
     profitProjectedPct: pct(risk?.profitTarget.projectedProgressPct ?? risk?.profitTarget.progressPct),
     marginUsed: n(overview?.marginUsed ?? risk?.margin?.used),

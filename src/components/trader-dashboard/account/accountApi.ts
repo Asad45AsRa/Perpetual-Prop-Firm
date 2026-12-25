@@ -130,6 +130,8 @@ export function closedTrades(trades: ApiTrade[]): ClosedTrade[] {
     fees: n(t.fees),
     funding: n(t.funding),
     net: n(t.net),
+    // Card = the closing fill: a long is closed by a SELL at the exit price. fee = gross - net keeps the card's net equal to the log's (fees and funding).
+    card: { side: t.side === "LONG" ? "SELL" : "BUY", price: n(t.exitPrice), size: n(t.size), realizedPnl: n(t.gross), fee: n(t.gross) - n(t.net), createdAt: t.closedAt },
   }));
 }
 

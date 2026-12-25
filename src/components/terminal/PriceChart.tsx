@@ -595,8 +595,8 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
         </div>
       </div>
 
-      {/* OHLC legend (follows the crosshair) */}
-      <p className={cn("flex shrink-0 flex-wrap items-center gap-x-[8px] px-[16px] text-[12px] leading-none text-white/50", view === "Funding" && "hidden")}>
+      {/* OHLC legend (follows the crosshair). One line; scrolls sideways on narrow screens. */}
+      <p className={cn("flex shrink-0 items-center gap-x-[8px] overflow-x-auto whitespace-nowrap px-[16px] py-[2px] text-[12px] leading-none text-white/50 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", view === "Funding" && "hidden")}>
         <MarketIcon symbol={market.symbol} icon={market.icon} fallbacks={market.logoFallbacks} size={16} />
         <span className="text-white">{market.symbol}</span> {interval.toUpperCase()} USD <span className="text-white/20">|</span> Trade-price candles
         <span>
@@ -611,7 +611,7 @@ export function PriceChart({ market, onPickPrice, trades = NO_TRADES }: { market
         <span>
           C <span className="text-white">{px(o?.close)}</span>
         </span>
-        <span className="ml-auto flex items-center gap-[5px] text-[10px]">
+        <span className="ml-auto flex shrink-0 items-center gap-[5px] pl-[8px] text-[10px]">
           {history.isPending ? (
             "Loading…"
           ) : history.isError ? (

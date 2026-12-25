@@ -35,7 +35,7 @@ const RING_COLOR: Record<string, string> = { "Daily DD": "#3B6BE8", "Max DD": "#
 function Ring({ gauge }: { gauge: Gauge }) {
   const r = 20;
   const c = 2 * Math.PI * r;
-  const color = RING_COLOR[gauge.label] ?? "#99804A";
+  const color = RING_COLOR[gauge.label.split(" · ")[0]] ?? "#99804A";
   // A 0% ring still shows a short tick in the rule colour (Figma).
   const dash = Math.max((Math.min(gauge.value, 100) / 100) * c, 3);
   return (
@@ -46,7 +46,7 @@ function Ring({ gauge }: { gauge: Gauge }) {
           <circle cx="23" cy="23" r={r} fill="none" stroke={color} strokeWidth="4" strokeDasharray={`${dash} ${c}`} />
         </svg>
         <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[10px] text-white sm:text-[11px]">
-          {gauge.value}%
+          {gauge.text ?? `${gauge.value}%`}
         </span>
       </span>
       <span className="whitespace-nowrap text-[10px] leading-[1.2] text-white/50 sm:text-[11px]">{gauge.label}</span>
@@ -67,10 +67,16 @@ function AccountRow({ a }: { a: TradingAccount }) {
   const { data: risk } = useAccountRisk(a.id);
   const stage = stageOf(a);
   const pct = (v?: string) => Math.round(Number(v ?? 0));
+  // Ring full = the rule (e.g. 10% target): 1% made fills 10%. Centre = % of the account, label = the rule (same as the terminal bar).
+  const gauge = (label: string, used?: string, rate?: string): Gauge => {
+    const r = Number(rate ?? 0);
+    const u = Math.min(100, Math.max(0, Number(used ?? 0)));
+    return r > 0 ? { label: `${label} · ${+r.toFixed(2)}%`, value: Math.round(u), text: `${+((u * r) / 100).toFixed(2)}%` } : { label, value: pct(used) };
+  };
   const gauges: Gauge[] = [
-    { label: "Daily DD", value: pct(risk?.usage.dailyUsedPct) },
-    { label: "Max DD", value: pct(risk?.usage.staticUsedPct) },
-    ...(risk?.profitTarget.enabled ? [{ label: "Profit Target", value: pct(risk.profitTarget.progressPct) }] : []),
+    gauge("Daily DD", risk?.usage.dailyUsedPct, risk?.dailyLoss.ratePct),
+    gauge("Max DD", risk?.usage.staticUsedPct, risk?.staticDrawdown?.ratePct),
+    ...(risk?.profitTarget.enabled ? [gauge("Profit Target", risk.profitTarget.progressPct, risk.profitTarget.ratePct)] : []),
   ];
   return (
     <li className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
