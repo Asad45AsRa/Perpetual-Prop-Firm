@@ -206,7 +206,11 @@ export function TerminalPage() {
   const history = useOrderHistory(selectedId, signal);
   const funding = useFundingHistory(selectedId);
   const accounts = useMemo(
-    () => (liveMode ? metas.map((m) => toLiveAccountView(m, m.id === selectedId ? stream.overview : null, m.id === selectedId ? (risk.data ?? null) : null)) : terminalAccounts),
+    () => {
+      // A requested payout on ANY account locks trading on all of the trader's accounts until it is paid
+      const payoutPending = metas.some((m) => m.payoutPhase);
+      return liveMode ? metas.map((m) => toLiveAccountView(m, m.id === selectedId ? stream.overview : null, m.id === selectedId ? (risk.data ?? null) : null, payoutPending)) : terminalAccounts;
+    },
     [liveMode, metas, selectedId, stream.overview, risk.data],
   );
   // Markets and live prices come ONLY from the backend (REST list + WS "price" frames). No sample markets.

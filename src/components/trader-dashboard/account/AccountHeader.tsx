@@ -100,27 +100,23 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
   );
 }
 
-/** Figma "Account #PE-1" card: name, plan, stage chip, status + switcher + Trade, 3-step phase track. */
+/** Figma "Account #PE-1" card: name, plan, stage chip, status + switcher + Trade, 2-step phase track. */
 /** `accounts` = the trader's real accounts; without it the demo accounts are listed. */
 export function AccountHeader({
   account,
   accounts = subAccounts,
   onChange,
   targetPct,
-  paidOut = false,
 }: {
   account: SubAccount;
   accounts?: SubAccount[];
   onChange: (id: string) => void;
   /** Live: official profit-target progress (0-100) of a challenge; the track fills toward "Funded Stage" by it. */
   targetPct?: number;
-  /** Live: the account has a paid / requested payout, so "Payout Request" is reached. */
-  paidOut?: boolean;
 }) {
-  // Phase reached: challenge → funded → payout request. Instant accounts start funded, so their track has no challenge step.
-  const phases = account.instant ? PHASES.slice(1) : PHASES;
-  const reached = account.instant ? (paidOut ? 1 : 0) : account.stage === "Funded Stage" ? (paidOut ? 2 : 1) : 0;
-  const segment = 100 / (phases.length - 1);
+  // Two stages: Challenge Phase -> Funded Stage. An Instant account is funded from the start (track complete).
+  const phases = PHASES;
+  const reached = account.instant || account.stage === "Funded Stage" ? 1 : 0;
   // Challenge: share of the way to Funded = profit-target progress (demo: halfway, as in Figma)
   const toFunded = targetPct === undefined ? 50 : Math.min(100, Math.max(0, targetPct));
 
@@ -138,17 +134,29 @@ export function AccountHeader({
         <div className="flex flex-wrap items-center gap-[10px] sm:pt-[9px]">
           <span className={cn("inline-flex h-[34px] items-center border-l-[1.5px] px-[11px] text-[12px] leading-none", STATUS_CHIP[account.status])}>{account.status}</span>
           <AccountSwitcher account={account} accounts={accounts} onChange={onChange} />
-          <Link
-            href="/terminal"
-            className="inline-flex h-[34px] items-center gap-[8px] bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[12px] text-[14px] text-ink transition-opacity hover:opacity-90"
-          >
-            <TrendingUp aria-hidden className="h-[16px] w-[16px]" />
-            Trade
-          </Link>
+          {/* A breached account can't trade: show the button greyed out, not a link */}
+          {account.status === "Breached" ? (
+            <span
+              aria-disabled="true"
+              title="This account is breached, so trading is off"
+              className="inline-flex h-[34px] cursor-not-allowed items-center gap-[8px] bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[12px] text-[14px] text-ink"
+            >
+              <TrendingUp aria-hidden className="h-[16px] w-[16px]" />
+              Trade
+            </span>
+          ) : (
+            <Link
+              href="/terminal"
+              className="inline-flex h-[34px] items-center gap-[8px] bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] px-[12px] text-[14px] text-ink transition-opacity hover:opacity-90"
+            >
+              <TrendingUp aria-hidden className="h-[16px] w-[16px]" />
+              Trade
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* Phase track: nodes on a line (3, or 2 for Instant), gold up to the reached node. */}
+      {/* Phase track: Challenge Phase -> Funded Stage, gold up to the reached node. */}
       {/* A demo never moves to funded or payouts, so it has no phase track */}
       {!account.demo && (
       <ol aria-label="Account phases" className="relative mt-[26px] flex justify-between">
@@ -157,7 +165,7 @@ export function AccountHeader({
           aria-hidden
           className="absolute left-[18px] top-[17px] h-[4px] bg-[linear-gradient(90deg,#99804A,rgba(255,255,255,0.25))]"
           // Challenge: profit-target progress of the way to Funded; later phases: up to the reached node.
-          style={{ width: reached === 0 ? (account.instant ? "0px" : `max(0px, calc(${toFunded / 2}% - 18px))`) : `calc(${reached * segment}% - 18px)` }}
+          style={{ width: reached === 0 ? `calc((100% - 36px) * ${toFunded / 100})` : "calc(100% - 36px)" }}
         />
         {phases.map((phase, i) => {
           const done = i <= reached;

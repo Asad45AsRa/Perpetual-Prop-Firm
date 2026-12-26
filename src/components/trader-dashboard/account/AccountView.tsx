@@ -8,7 +8,6 @@ import { subAccounts } from "../data";
 import { AccountHeader } from "./AccountHeader";
 import { AccountNotices } from "./AccountNotices";
 import { closedTrades, useAccountDashboard } from "./accountApi";
-import { useMyPayouts } from "../performanceData";
 import { ACCOUNT_TABS, type AccountTab } from "./data";
 import { EquityTab } from "./EquityTab";
 import { StatsTab } from "./StatsTab";
@@ -22,7 +21,6 @@ export function AccountView() {
   const [demoId, setDemoId] = useState("PE-1");
   const [tab, setTab] = useState<AccountTab>("Equity & Live Positions");
   const dash = useAccountDashboard();
-  const payouts = useMyPayouts().data ?? [];
   const live = dash.mode === "live" ? dash.data : null;
   const account = live ? (dash.accounts.find((a) => a.id === dash.selectedId) ?? dash.accounts[0]) : (subAccounts.find((a) => a.id === demoId) ?? subAccounts[0]);
   const queryClient = useQueryClient();
@@ -71,7 +69,6 @@ export function AccountView() {
         accounts={live ? dash.accounts : undefined}
         onChange={live ? dash.select : setDemoId}
         targetPct={live ? Number(live.risk?.profitTarget.progressPct ?? 0) : undefined}
-        paidOut={live ? payouts.some((p) => p.accountId === live.meta.id && ["APPROVED", "SENT", "CONFIRMED"].includes(p.status)) : false}
       />
       {live && <AccountNotices risk={live.risk} />}
 

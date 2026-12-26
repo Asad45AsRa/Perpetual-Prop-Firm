@@ -33,7 +33,8 @@ export const trader = {
 /* ---------- Sub accounts ---------- */
 
 export type AccountStage = "Challenge Phase" | "Funded Stage" | "Breached" | "Demo";
-export type Gauge = { label: string; value: number };
+/** value = share of the rule used (0-100, how much of the ring fills); text = centre label (default value%). */
+export type Gauge = { label: string; value: number; text?: string };
 export type SubAccount = {
   id: string;
   name: string;

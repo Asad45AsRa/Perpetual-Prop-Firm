@@ -28,7 +28,11 @@ import type { TerminalAccount } from "./data";
 /* ---------------- Backend payload types ---------------- */
 
 type AccountStatus = "ACTIVE" | "PASSED" | "BREACHED" | "DISABLED";
-export type ApiAccount = { id: string; stage: "CHALLENGE" | "FUNDED"; status: AccountStatus; startingBalance: string; plan?: { name: string; productKey?: string | null } | null; createdAt: string };
+export type ApiAccount = { id: string; stage: "CHALLENGE" | "FUNDED"; status: AccountStatus; startingBalance: string; plan?: { name: string; productKey?: string | null } | null; createdAt: string; sourceAccountId?: string | null; /** A payout of this account is requested and not paid yet */ payoutPhase?: boolean };
+
+/** Account number shown everywhere ("PE-6D94"). A funded account made from a challenge keeps the challenge's number:
+ * new promotions happen in place (same id), older ones point back through sourceAccountId. */
+export const accountNo = (a: { id: string; sourceAccountId?: string | null }) => `PE-${(a.sourceAccountId ?? a.id).slice(-4).toUpperCase()}`;
 
 export type ApiPosition = {
   id: string;
@@ -181,6 +185,8 @@ export type LiveAccount = TerminalAccount & {
   profitProjectedPct: number;
   marginUsed: number;
   reservedMargin: number;
+  /** A payout of the trader is waiting to be paid: the backend refuses new orders on every account until it is paid. */
+  payoutLocked: boolean;
 };
 
 export const isLive = (a: TerminalAccount | LiveAccount): a is LiveAccount => (a as LiveAccount).live === true;
@@ -193,7 +199,7 @@ const pct = (v: unknown) => Math.min(100, Math.max(0, n(v)));
 
 const compact = (v: number) => (v >= 1e6 ? `$${+(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `$${+(v / 1e3).toFixed(1)}K` : `$${v}`);
 
-export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null, risk: ApiRisk | null): LiveAccount {
+export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null, risk: ApiRisk | null, payoutPending = false): LiveAccount {
   const start = n(meta.startingBalance);
   const status = overview?.status ?? meta.status;
   const equity = overview ? n(overview.equity) : n(risk?.equity, start);
@@ -210,7 +216,7 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     live: true,
     id: meta.id,
     // Backend accounts have no "PE-n" number, so the last 4 characters of the id are used as the short name.
-    name: `${meta.plan?.productKey === "DEMO" ? "Demo" : "Account"} #PE-${meta.id.slice(-4).toUpperCase()}`,
+    name: `${meta.plan?.productKey === "DEMO" ? "Demo" : "Account"} #${accountNo(meta)}`,
     details: `${compact(start)} · ${meta.plan?.name ?? meta.stage}`,
     active: status === "ACTIVE" || status === "PASSED",
     breached: status === "BREACHED" || status === "DISABLED",
@@ -249,6 +255,7 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     profitProjectedPct: pct(risk?.profitTarget.projectedProgressPct ?? risk?.profitTarget.progressPct),
     marginUsed: n(overview?.marginUsed ?? risk?.margin?.used),
     reservedMargin: n(overview?.reservedMargin ?? risk?.margin?.reserved),
+    payoutLocked: payoutPending || !!meta.payoutPhase,
   };
 }
 

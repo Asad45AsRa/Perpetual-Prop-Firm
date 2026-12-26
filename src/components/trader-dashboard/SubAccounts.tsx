@@ -10,6 +10,7 @@ import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { formatUsd } from "@/components/affiliate-dashboard/data";
 import { usePublicStats } from "@/lib/publicStats";
+import { accountNo } from "@/components/terminal/tradingApi";
 import { Panel, PanelTitle, tabChip } from "@/components/affiliate-dashboard/Panel";
 import { TRADER_BASE, type AccountStage, type Gauge } from "./data";
 import { isActiveAccount, isDemoAccount, useAccountRisk, useAccounts, type AccountRisk, type TradingAccount } from "./traderApi";
@@ -46,7 +47,7 @@ function Ring({ gauge }: { gauge: Gauge }) {
           <circle cx="23" cy="23" r={r} fill="none" stroke={color} strokeWidth="4" strokeDasharray={`${dash} ${c}`} />
         </svg>
         <span aria-hidden className="absolute inset-0 flex items-center justify-center text-[10px] text-white 2xl:text-[11px]">
-          {gauge.value}%
+          {gauge.text ?? `${gauge.value}%`}
         </span>
       </span>
       <span className="whitespace-nowrap text-[10px] leading-[1.2] text-white/50 2xl:text-[11px]">{gauge.label}</span>
@@ -67,23 +68,32 @@ function AccountRow({ a }: { a: TradingAccount }) {
   const { data: risk } = useAccountRisk(a.id);
   const stage = stageOf(a);
   const pct = (v?: string) => Math.round(Number(v ?? 0));
+  // Ring = share of the rule used (a 10% target with 1% made fills 10%); centre = that amount as % of the account (1%).
+  // Without the rule size (older API) the centre falls back to the share.
+  const gauge = (label: string, used?: string, rate?: string): Gauge => {
+    const u = Math.min(100, Math.max(0, Number(used ?? 0)));
+    const r = Number(rate ?? 0);
+    return { label, value: pct(used), ...(r > 0 ? { text: `${+((u * r) / 100).toFixed(2)}%` } : {}) };
+  };
   const gauges: Gauge[] = [
-    // % of each rule used: a 10% target with 1% made fills (and reads) 10%
-    { label: "Daily DD", value: pct(risk?.usage.dailyUsedPct) },
-    { label: "Max DD", value: pct(risk?.usage.staticUsedPct) },
-    ...(risk?.profitTarget.enabled ? [{ label: "Profit Target", value: pct(risk.profitTarget.progressPct) }] : []),
+    gauge("Daily DD", risk?.usage.dailyUsedPct, risk?.dailyLoss.ratePct),
+    gauge("Max DD", risk?.usage.staticUsedPct, risk?.staticDrawdown?.ratePct),
+    ...(risk?.profitTarget.enabled ? [gauge("Profit Target", risk.profitTarget.progressPct, risk.profitTarget.ratePct)] : []),
   ];
   return (
     <li className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-3 sm:flex-nowrap border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
       <div className="min-w-0 max-sm:pr-[40px] sm:min-w-[110px] sm:flex-1">
         {/* The backend has no account number yet: plan + short id keep rows apart. */}
         <p className="text-[14px] leading-[1.3] text-white">
-          {a.plan.name} <span className="text-white/40">#PE-{a.id.slice(-4).toUpperCase()}</span>
+          {a.plan.name} <span className="text-white/40">#{accountNo(a)}</span>
         </p>
         <p className="mt-[2px] text-[11px] leading-[1.3] text-white/40">
           {sizeLabel(Number(a.startingBalance))} · Balance {usd(Number(a.balance))}
         </p>
-        <span className={cn("mt-[6px] inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP[stage])}>{stage}</span>
+        <span className="mt-[6px] flex flex-wrap gap-[6px]">
+          <span className={cn("inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP[stage])}>{stage}</span>
+          {a.payoutPhase && <span className="inline-flex h-[20px] items-center border-l-[1.5px] border-gold-accent bg-gold-accent/15 px-[8px] text-[10px] leading-none text-[#C9B27A]">Payout in progress</span>}
+        </span>
       </div>
       {/* Phones (Figma mobile): rings on one row under the name, arrow pinned top-right.
           From sm the rings stay in front of the name on one line; the name block shrinks (its text wraps) instead. */}

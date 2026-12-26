@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { durationParts, moneyParts, statText, usePublicStats } from "@/lib/publicStats";
 import { NumberedPager, StatusChip, tabChip } from "@/components/affiliate-dashboard/Panel";
-import { errorText } from "@/components/terminal/tradingApi";
+import { accountNo, errorText } from "@/components/terminal/tradingApi";
 import { LifetimeStats } from "../LifetimeStats";
 import { useAccounts, type TradingAccount } from "../traderApi";
 import { Card } from "../account/ui";
@@ -47,7 +47,7 @@ const NETWORK_LABEL: Record<string, string> = {
 // Arbitrum payouts are native USDC (checked on-chain); the older networks pay USDT
 const assetOf = (network: string) => (network === "ARBITRUM" ? "USDC" : "USDT");
 const addressOk = (network: string, a: string) => (network === "TRC20" ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) : /^0x[0-9a-fA-F]{40}$/.test(a));
-const accountName = (a: TradingAccount) => `Account #PE-${a.id.slice(-4).toUpperCase()}`;
+const accountName = (a: TradingAccount) => `Account #${accountNo(a)}`;
 const compactSize = (v: number) => (v >= 1e6 ? `$${+(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `$${+(v / 1e3).toFixed(1)}K` : `$${v}`);
 
 /** Figma gold-gradient icons, kept at their exported sizes. */
@@ -207,6 +207,10 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
         </span>
 
         <div className="col-span-2 mt-[6px]">
+          {/* Backend: a request closes every open position at market, cancels working orders and pauses trading on all accounts until paid */}
+          <p className="mb-[10px] border-l-[1.5px] border-gold-accent bg-gold-accent/10 px-[10px] py-[8px] text-[11px] leading-[1.45] text-[#C9B27A]">
+            Requesting a payout closes all open positions on all your accounts at market and cancels open orders. Trading stays paused on every account until the payout is paid; the account then restarts at its starting balance.
+          </p>
           {error && (
             <p id="payout-error" role="alert" className="mb-[8px] text-[11px] text-[#E14040]">
               {error}

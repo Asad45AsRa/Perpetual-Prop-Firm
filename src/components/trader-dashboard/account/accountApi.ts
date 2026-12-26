@@ -5,6 +5,7 @@ import {
   useAccountStream,
   usePerformance,
   useRisk,
+  accountNo,
   useTradeHistory,
   useTradingAccounts,
   type ApiAccount,
@@ -54,7 +55,7 @@ export function toSubAccount(m: ApiAccount, overview: ApiOverview | null): SubAc
   const demo = m.plan?.productKey === "DEMO";
   return {
     id: m.id,
-    name: `${demo ? "Demo" : "Account"} #PE-${m.id.slice(-4).toUpperCase()}`,
+    name: `${demo ? "Demo" : "Account"} #${accountNo(m)}`,
     size: compact(start),
     details: `${compact(start)} · ${m.plan?.name ?? m.stage}`,
     status: breached ? "Breached" : status === "PASSED" ? "Passed" : "Active",

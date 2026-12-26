@@ -276,7 +276,7 @@ export function OrderForm({
   const shownValue = sized && preview?.notionalUsd ? Number(preview.notionalUsd) : value;
   const shownMargin = sized && preview?.initialMargin ? Number(preview.initialMargin) : margin;
   const shownFee = sized && preview?.estimatedFee ? Number(preview.estimatedFee) : fee;
-  const canSubmit = !account.breached && !busy && !serverBlock && !feedPaused && sizeBase > 0 && !tooBig && !reduceIssue && !bracketError && entryReady;
+  const canSubmit = !account.breached && !live?.payoutLocked && !busy && !serverBlock && !feedPaused && sizeBase > 0 && !tooBig && !reduceIssue && !bracketError && entryReady;
 
   // Percent of capacity -> size (keeps the field in the selected unit).
   const applyPct = (p: number) => {
@@ -651,6 +651,11 @@ export function OrderForm({
           </p>
         )}
 
+        {live?.payoutLocked && !account.breached && (
+          <p role="status" className="bg-gold-accent/10 px-[11px] py-[8px] text-[12px] leading-[1.3] text-white/80">
+            Payout in progress: trading is paused on all your accounts until it is paid. The account then restarts at its starting balance.
+          </p>
+        )}
         {live?.overCap && !account.breached && (
           <p role="status" className="bg-gold-accent/10 px-[11px] py-[8px] text-[12px] leading-[1.3] text-white/80">Total exposure is above the {live.grossExposureMultiple}× equity cap. Only orders that reduce a position are accepted.</p>
         )}

@@ -31,6 +31,9 @@ export type TradingAccount = {
   balance: string;
   plan: { name: string; productKey?: string | null };
   createdAt: string;
+  sourceAccountId?: string | null;
+  /** A payout of this account is requested and not paid yet (trading is paused on all accounts meanwhile) */
+  payoutPhase?: boolean;
 };
 
 /** Free demo account (plan productKey DEMO): virtual balance, never funded, no payouts. */
@@ -38,9 +41,10 @@ export const isDemoAccount = (a: { plan?: { productKey?: string | null } | null 
 
 export type AccountRisk = {
   equity: string;
-  dailyLoss: { dayStartBalance: string };
+  dailyLoss: { dayStartBalance: string; ratePct?: string };
+  staticDrawdown?: { ratePct?: string };
   usage: { dailyUsedPct: string; staticUsedPct: string };
-  profitTarget: { enabled: boolean; progressPct: string };
+  profitTarget: { enabled: boolean; progressPct: string; ratePct?: string };
 };
 
 type Payout = { amount: string; status: "REQUESTED" | "APPROVED" | "REJECTED" | "SENT" | "CONFIRMED" | "FAILED" };

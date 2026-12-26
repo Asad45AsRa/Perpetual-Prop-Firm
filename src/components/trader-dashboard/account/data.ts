@@ -6,7 +6,7 @@
 export const ACCOUNT_TABS = ["Equity & Live Positions", "Stats & Discipline", "Trade Log"] as const;
 export type AccountTab = (typeof ACCOUNT_TABS)[number];
 
-export const PHASES = ["Challenge Phase", "Funded Stage", "Payout Request"] as const;
+export const PHASES = ["Challenge Phase", "Funded Stage"] as const;
 
 /* ---------- Equity & Live Positions ---------- */
 
