@@ -58,6 +58,7 @@ const OVERVIEW_ICONS = {
 } as const;
 const PAGE_SIZE = 5;
 const money0 = (n: number) => `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+const money2 = (n: number) => `$${(Math.floor(n * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Figma stat card: gold-tinted gradient, label, big value, muted note, icon tile top-right. */
 function OverviewCard({ label, value, note, icon }: { label: string; value: string; note: string; icon: keyof typeof OVERVIEW_ICONS }) {
@@ -116,7 +117,7 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
     if (!addressOk(net, address.trim())) return setError(net === "TRC20" ? "Enter a valid Tron address (T followed by 33 characters)." : "Enter a valid address (0x followed by 40 characters).");
     if (!Number.isFinite(n) || n <= 0) return setError("Enter an amount greater than $0.");
     if (n < min) return setError(`The minimum payout is ${money0(min)}.`);
-    if (n > available) return setError(`You can request up to ${money0(available)}.`);
+    if (n > available) return setError(`You can request up to ${money2(available)}.`);
     setError("");
     setNotice("");
     setBusy(true);
@@ -152,7 +153,7 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
 
         <span className="text-white/50">Available</span>
         <span className="flex flex-wrap items-center gap-[10px]">
-          <span className="w-fit bg-[#1CB75A]/[0.12] px-[10px] py-[7px] text-[13px] text-[#1CB75A]">{info ? money0(available) : "…"}</span>
+          <span className="w-fit bg-[#1CB75A]/[0.12] px-[10px] py-[7px] text-[13px] text-[#1CB75A]">{info ? money2(available) : "…"}</span>
           {info && <span className="text-[11px] text-white/40">Minimum {money0(min)} · your share {info.profitSplitPct}% · one payout per {info.cooldownHours}h</span>}
         </span>
 
