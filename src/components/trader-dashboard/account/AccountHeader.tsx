@@ -30,6 +30,7 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
   const active = accounts.filter((a) => a.active);
   const inactive = accounts.filter((a) => !a.active);
   const shown = tab === "Active" ? active : inactive;
+  const history = accounts.filter((a) => a.challengePassed);
 
   useEffect(() => {
     if (!open) return;
@@ -69,7 +70,7 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
                 onClick={() => setTab(t)}
                 className={cn(tabChip(tab === t), "h-[30px] flex-1")}
               >
-                {t} {t === "Active" ? active.length : inactive.length}
+                {t} {t === "Active" ? active.length : inactive.length + history.length}
               </button>
             ))}
           </div>
@@ -92,7 +93,14 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
                 </button>
               </li>
             ))}
-            {shown.length === 0 && <li className="border-t-[0.7px] border-white/[0.06] px-[10px] py-[12px] text-[11px] text-white/50">No {tab.toLowerCase()} accounts.</li>}
+            {tab === "Inactive" &&
+              history.map((a) => (
+                <li key={`history-${a.id}`} role="option" aria-selected={false} aria-disabled="true" className="border-t-[0.7px] border-white/[0.06] px-[10px] py-[8px]">
+                  <span className="block text-[13px] leading-[1.35] text-white/70">{a.name}</span>
+                  <span className="block text-[11px] leading-[1.4] text-[#1CB75A]">Challenge Phase passed</span>
+                </li>
+              ))}
+            {shown.length === 0 && (tab === "Active" || history.length === 0) && <li className="border-t-[0.7px] border-white/[0.06] px-[10px] py-[12px] text-[11px] text-white/50">No {tab.toLowerCase()} accounts.</li>}
           </ul>
         </div>
       )}

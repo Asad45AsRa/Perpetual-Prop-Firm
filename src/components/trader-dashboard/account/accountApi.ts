@@ -63,6 +63,7 @@ export function toSubAccount(m: ApiAccount, overview: ApiOverview | null): SubAc
     active: status === "ACTIVE" || status === "PASSED",
     gauges: [],
     demo,
+    challengePassed: !!m.challengeHistory,
     instant: m.plan?.productKey ? m.plan.productKey === "INSTANT" : m.plan?.name === "Instant",
   };
 }

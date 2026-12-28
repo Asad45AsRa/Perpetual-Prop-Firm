@@ -33,6 +33,7 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
   const active = accounts.filter((a) => a.active);
   const inactive = accounts.filter((a) => !a.active);
   const list = tab === "active" ? active : inactive;
+  const history = accounts.filter((a) => a.challengePassed);
 
   return (
     <div ref={ref} className="relative">
@@ -60,7 +61,7 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
                   tab === t ? "border-[0.57px] border-gold-accent bg-gold-accent/10 text-white/70" : "bg-white/[0.04] text-white/50",
                 )}
               >
-                {t} {t === "active" ? active.length : inactive.length}
+                {t} {t === "active" ? active.length : inactive.length + history.length}
               </button>
             ))}
           </div>
@@ -82,7 +83,14 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
                 </button>
               </li>
             ))}
-            {list.length === 0 && <li className="border-t border-white/[0.06] px-[10px] py-[12px] text-[12px] text-white/40">No {tab} accounts</li>}
+            {tab === "inactive" &&
+              history.map((a) => (
+                <li key={`history-${a.id}`} className="border-t border-white/[0.06] px-[10px] py-[9px]">
+                  <span className="block text-[14px] text-white/70">{a.name}</span>
+                  <span className="mt-[4px] block text-[12px] text-[#1CB75A]">Challenge Phase passed</span>
+                </li>
+              ))}
+            {list.length === 0 && (tab === "active" || history.length === 0) && <li className="border-t border-white/[0.06] px-[10px] py-[12px] text-[12px] text-white/40">No {tab} accounts</li>}
           </ul>
         </div>
       )}

@@ -16,6 +16,8 @@ export type TerminalAccount = {
   name: string;
   details: string;
   active: boolean;
+  /** The challenge of this account was passed (shown as history under Inactive) */
+  challengePassed?: boolean;
   breached: boolean;
   balance: number;
   equity: number;

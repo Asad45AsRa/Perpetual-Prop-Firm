@@ -28,7 +28,7 @@ import type { TerminalAccount } from "./data";
 /* ---------------- Backend payload types ---------------- */
 
 type AccountStatus = "ACTIVE" | "PASSED" | "BREACHED" | "DISABLED";
-export type ApiAccount = { id: string; stage: "CHALLENGE" | "FUNDED"; status: AccountStatus; startingBalance: string; plan?: { name: string; productKey?: string | null } | null; createdAt: string; sourceAccountId?: string | null; /** A payout of this account is requested and not paid yet */ payoutPhase?: boolean };
+export type ApiAccount = { id: string; stage: "CHALLENGE" | "FUNDED"; status: AccountStatus; startingBalance: string; plan?: { name: string; productKey?: string | null } | null; createdAt: string; sourceAccountId?: string | null; /** A payout of this account is requested and not paid yet */ payoutPhase?: boolean; /** Set when this funded account passed its challenge on the same account */ challengeHistory?: { passedAt: string; finalBalance: string } | null };
 
 /** Account number shown everywhere ("PE-6D94"). A funded account made from a challenge keeps the challenge's number:
  * new promotions happen in place (same id), older ones point back through sourceAccountId. */
@@ -256,6 +256,7 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     marginUsed: n(overview?.marginUsed ?? risk?.margin?.used),
     reservedMargin: n(overview?.reservedMargin ?? risk?.margin?.reserved),
     payoutLocked: payoutPending || !!meta.payoutPhase,
+    challengePassed: !!meta.challengeHistory,
   };
 }
 

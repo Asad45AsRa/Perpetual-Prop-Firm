@@ -47,6 +47,8 @@ export type SubAccount = {
   gauges: Gauge[];
   /** Instant account: funded from the start, no challenge phase. */
   instant?: boolean;
+  /** The challenge of this account was passed (shown as history under Inactive). */
+  challengePassed?: boolean;
   /** Free demo account (virtual balance, never funded). */
   demo?: boolean;
 };

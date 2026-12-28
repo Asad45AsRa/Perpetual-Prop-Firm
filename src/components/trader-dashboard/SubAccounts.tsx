@@ -115,6 +115,26 @@ function AccountRow({ a }: { a: TradingAccount }) {
   );
 }
 
+/** Read-only record of a passed challenge. The account itself stays under "Active" in the funded stage. */
+function ChallengeHistoryRow({ a }: { a: TradingAccount }) {
+  if (!a.challengeHistory) return null;
+  const passedOn = new Date(a.challengeHistory.passedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return (
+    <li className="border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
+      <p className="text-[14px] leading-[1.3] text-white">
+        {a.plan.name} <span className="text-white/40">#{accountNo(a)}</span>
+      </p>
+      <p className="mt-[2px] text-[11px] leading-[1.3] text-white/40">
+        {sizeLabel(Number(a.startingBalance))} · Final balance {usd(Number(a.challengeHistory.finalBalance))} · Passed {passedOn}
+      </p>
+      <span className="mt-[6px] flex flex-wrap gap-[6px]">
+        <span className={cn("inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP["Challenge Phase"])}>Challenge Phase</span>
+        <span className={cn("inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP["Funded Stage"])}>Passed</span>
+      </span>
+    </li>
+  );
+}
+
 /** Figma "Sub Accounts": Active/Inactive tabs, 4 totals, account rows with drawdown/target rings, Start New Challenge. */
 export function SubAccounts() {
   const [tab, setTab] = useState<"Active" | "Inactive">("Active");
@@ -125,8 +145,9 @@ export function SubAccounts() {
   const demos = active.filter(isDemoAccount);
   const real = active.filter((a) => !isDemoAccount(a));
   const shown = accounts.filter((a) => isActiveAccount(a) === (tab === "Active"));
+  const history = tab === "Inactive" ? accounts.filter((a) => a.challengeHistory) : [];
   // Three rows in view, the rest scroll (rows can wrap on small screens, so the cap is measured)
-  const list = useCapToRows<HTMLUListElement>(3, shown.length);
+  const list = useCapToRows<HTMLUListElement>(3, shown.length + history.length);
 
   // Same queries as the rows (shared cache): today's PnL = equity - day-start balance, summed.
   const risks = useQueries({
@@ -180,7 +201,10 @@ export function SubAccounts() {
         {shown.map((a) => (
           <AccountRow key={a.id} a={a} />
         ))}
-        {shown.length === 0 && (
+        {history.map((a) => (
+          <ChallengeHistoryRow key={`history-${a.id}`} a={a} />
+        ))}
+        {shown.length === 0 && history.length === 0 && (
           <li className="py-6 text-center text-[12px] text-white/50">
             {isLoading
               ? "Loading accounts…"

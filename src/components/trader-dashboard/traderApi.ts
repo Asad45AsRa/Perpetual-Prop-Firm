@@ -34,6 +34,8 @@ export type TradingAccount = {
   sourceAccountId?: string | null;
   /** A payout of this account is requested and not paid yet (trading is paused on all accounts meanwhile) */
   payoutPhase?: boolean;
+  /** Set when this funded account passed its challenge on the same account */
+  challengeHistory?: { passedAt: string; finalBalance: string } | null;
 };
 
 /** Free demo account (plan productKey DEMO): virtual balance, never funded, no payouts. */
