@@ -33,7 +33,7 @@ export function MarketBar({ market, onPickMarket, bookOpen, onToggleBook, feedSt
             <span className="truncate" title={market.symbol}>{market.symbol}</span>
             <span className="shrink-0 bg-white/[0.06] px-[3px] py-[1.5px] text-[10px] leading-none">{market.maxLeverage}×</span>
           </span>
-          <span className="mt-[6px] block truncate text-[12px] leading-none text-white/50">{market.name}</span>
+          
         </span>
         <ChevronDown aria-hidden className="h-[14px] w-[14px] shrink-0 text-white" />
       </button>

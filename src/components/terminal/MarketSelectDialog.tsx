@@ -121,7 +121,7 @@ export function MarketSelectDialog({
                     {m.symbol}
                     <span className="bg-white/[0.06] px-[3px] py-[1.5px] text-[10px] leading-none">{m.maxLeverage}×</span>
                   </span>
-                  <span className="mt-[5px] block truncate text-[12px] leading-none text-white/50">{m.name}</span>
+                  
                 </span>
               </span>
               <span className="text-white">{fmtPrice(m.markPrice)}</span>
