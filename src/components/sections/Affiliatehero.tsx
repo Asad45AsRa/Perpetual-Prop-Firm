@@ -42,7 +42,7 @@ export function AffiliateHero() {
   return (
     /*
       data-affiliate-page  -> globals.css isay dekh kar body ke side glows band kar deta hai
-      bg-[#111]            -> section ka apna solid background, body ka rang andar nahi aata
+      bg-[#111]  Market          -> section ka apna solid background, body ka rang andar nahi aata
     */
     <section
       data-affiliate-page
