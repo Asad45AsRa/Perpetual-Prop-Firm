@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { LogOut, Menu } from "lucide-react";
+import { ArrowLeft, LogOut, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAdminSession, useThemeClass, AdminThemeStyles, ThemeToggle, AdminLogo, signOut, type AdminUser } from "./Adminauth";
 import { AdminNavContext, AdminNavParamsContext, AdminRealtime, LiveDot, useAdminQuery, type NavParams } from "./adminData";
@@ -72,14 +72,34 @@ function useIdleSignOut() {
   return warn;
 }
 
+// Current page and the pages before it, kept per browser tab so a reload stays where you were
+const NAV_KEY = "admin-nav";
+const HISTORY_LIMIT = 50;
+
+type NavEntry = { active: string; params: NavParams | null };
+type NavState = NavEntry & { history: NavEntry[]; nonce: number };
+
+function loadNav(owner: string): NavState {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(NAV_KEY) ?? "null");
+    if (saved && saved.owner === owner && typeof saved.active === "string" && Array.isArray(saved.history)) {
+      return { active: saved.active, params: saved.params ?? null, history: saved.history, nonce: 0 };
+    }
+  } catch {
+    // storage blocked or unreadable: start from Overview
+  }
+  return { active: "overview", params: null, history: [], nonce: 0 };
+}
+
 /* ───────────────────────── Shell ───────────────────────── */
 
 export function AdminDashboard() {
   const user = useAdminSession((s) => s.user);
   const themeClass = useThemeClass();
-  const [active, setActive] = useState("overview");
-  const [navParams, setNavParams] = useState<NavParams | null>(null);
-  const [navNonce, setNavNonce] = useState(0);
+  const owner = user?.name ?? "";
+  // This component only renders in the browser (see app/admin/page.tsx), so storage can be read right away
+  const [nav, setNav] = useState<NavState>(() => loadNav(owner));
+  const { active, params: navParams, nonce: navNonce } = nav;
   const [open, setOpen] = useState(false);
   const [kill, setKill] = useState<Record<string, boolean>>({});
   const idleWarn = useIdleSignOut();
@@ -88,10 +108,22 @@ export function AdminDashboard() {
   const go = useCallback((target: string, params?: { q?: string }) => {
     const page = PAGES.find((p) => p.key === target || p.label === target);
     if (!page) return;
-    setActive(page.key);
-    setNavParams(params?.q ? { label: page.label, q: params.q } : null);
-    setNavNonce((n) => n + 1);
+    const next = params?.q ? { label: page.label, q: params.q } : null;
+    setNav((n) => {
+      // Clicking the page you are already on refreshes it but adds no history step
+      const same = n.active === page.key && n.params?.q === next?.q;
+      const history = same ? n.history : [...n.history, { active: n.active, params: n.params }].slice(-HISTORY_LIMIT);
+      return { active: page.key, params: next, history, nonce: n.nonce + 1 };
+    });
   }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(NAV_KEY, JSON.stringify({ owner, active: nav.active, params: nav.params, history: nav.history }));
+    } catch {
+      // storage blocked: navigation still works, it just is not remembered
+    }
+  }, [owner, nav]);
 
   if (!user) return null;
   // The sidebar is built from the files in ./pages and filtered by what this person was granted
@@ -100,6 +132,13 @@ export function AdminDashboard() {
   const pageKey = allowedKeys.includes(active) ? active : allowedKeys[0];
   const page = PAGES.find((p) => p.key === pageKey);
   const ActivePage = page?.component;
+  // Skip steps to pages this person can no longer open
+  const backHistory = nav.history.filter((h) => allowedKeys.includes(h.active));
+  const goBack = () => {
+    const prev = backHistory[backHistory.length - 1];
+    if (!prev) return;
+    setNav((n) => ({ ...prev, history: backHistory.slice(0, -1), nonce: n.nonce + 1 }));
+  };
   const activeSwitches = Object.keys(kill).filter((k) => kill[k]);
   const roleLabel = user.role === "super_admin" ? "Super admin" : user.role === "admin" ? "Admin" : "Moderator";
 
@@ -158,6 +197,16 @@ export function AdminDashboard() {
                   <header className="mb-2 flex flex-wrap items-start justify-between gap-3">
                     <div className="flex items-start gap-3">
                       <button className="mt-2 md:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={24} /></button>
+                      <button
+                        type="button"
+                        onClick={goBack}
+                        disabled={backHistory.length === 0}
+                        aria-label="Go back to the previous page"
+                        title="Back"
+                        className="mt-1 flex h-9 w-9 items-center justify-center border-[0.7px] border-white/[0.13] hover:border-gold-accent disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:border-white/[0.13]"
+                      >
+                        <ArrowLeft size={18} />
+                      </button>
                       <div>
                         <h1 className="text-[30px]">{page?.label ?? "Admin"}</h1>
                         <p className="mt-1 text-[15px] text-white/40">Live data from the platform, updated in real time.</p>
