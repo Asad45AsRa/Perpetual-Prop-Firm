@@ -39,7 +39,7 @@ const config: PageConfig = {
     { label: "Re-check", action: "recheck", success: "Invoice re-checked with Plisio.", show: (r) => r.status !== "refunded" },
     { label: "Activate account", action: "resend-activation", tone: "gold", success: "Account activated.", show: (r) => r.status === "paid" && !r.account },
     { label: "Dispute", action: "dispute", reason: true, success: "Payment marked as disputed.", show: (r) => r.status === "paid" || r.status === "pending" },
-    { label: "Request refund", action: "refund", reason: true, tone: "danger", permission: "refund.issue", success: "Refund requested. A second admin must approve it.", show: (r) => r.status === "paid" },
+    { label: "Request refund", action: "refund", reason: true, tone: "danger", permission: "refund.issue", success: "Refund requested. A second admin must approve it.", show: () => false },
   ],
   detail: [
     { label: "Overview", kind: "fields" },

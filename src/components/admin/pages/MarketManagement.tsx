@@ -7,6 +7,7 @@ import { useAdminSession } from "../Adminauth";
 import { LAUNCH_MARKET_TARGET } from "../constants";
 import { can, canManage } from "../permissions";
 import { ResourcePage, type PageConfig } from "../ResourcePage";
+import { renderCell } from "../ResourceList";
 import { Btn, Card, describeError, Modal, ProgressBar, useToast } from "../ui";
 import type { AdminPage, ListResponse } from "../types";
 
@@ -130,10 +131,24 @@ function LaunchProgress() {
   );
 }
 
+// Markets traders can use right now, in their own section
+function ActiveMarkets() {
+  const { data } = useAdminQuery<ListResponse<Record<string, unknown>>>("markets", "/admin/markets?pageSize=100&status=enabled");
+  const items = data?.items ?? [];
+  return (
+    <Card title={`Active markets (${items.length})`}>
+      <div className="flex flex-wrap gap-4">
+        {items.map((m) => <div key={String(m.id)}>{renderCell(m[config.columns[0].key], "market", m)}</div>)}
+      </div>
+    </Card>
+  );
+}
+
 function MarketManagement() {
   return (
     <>
       <LaunchProgress />
+      <ActiveMarkets />
       <ResourcePage config={config} />
     </>
   );

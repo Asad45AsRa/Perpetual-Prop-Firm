@@ -34,7 +34,7 @@ function Reports() {
   const t = data.totals;
   const cards = [
     { label: "Revenue", value: formatMoney(t.revenue) },
-    { label: "Refunds", value: formatMoney(t.refunds) },
+
     { label: "Paid to traders", value: formatMoney(t.payouts) },
     { label: "Affiliate cost", value: formatMoney(t.affiliateCost) },
     { label: "Challenge pass rate", value: `${t.passRate}%` },

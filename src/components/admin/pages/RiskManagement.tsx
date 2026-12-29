@@ -15,7 +15,7 @@ const config: PageConfig = {
   columns: [
     { key: "id", label: "Event" },
     { key: "traderName", label: "Trader" },
-    { key: "accountId", label: "Account" },
+    { key: "accountId", label: "Account", format: "account" },
     { key: "rule", label: "Rule" },
     { key: "level", label: "Level", format: "status" },
     { key: "threshold", label: "Limit" },

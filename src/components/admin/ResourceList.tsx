@@ -8,7 +8,7 @@ import type { ListResponse } from "./types";
 export type ColumnSpec = {
   key: string; // field name in the JSON row
   label: string;
-  format?: "text" | "number" | "money" | "date" | "ago" | "status" | "pnl" | "percent" | "multiplier" | "hash" | "progress" | "bool" | "market";
+  format?: "text" | "number" | "money" | "date" | "ago" | "status" | "pnl" | "percent" | "multiplier" | "hash" | "progress" | "bool" | "market" | "account";
   sortable?: boolean; // default true for list pages; set false for computed columns the server cannot sort
   hidden?: boolean; // hidden until the user turns the column on
 };
@@ -59,6 +59,11 @@ export function renderCell(value: unknown, format: ColumnSpec["format"] = "text"
       return <ProgressBar value={Number(value)} />;
     case "bool":
       return <Pill tone={value ? "green" : "gray"}>{value ? "Yes" : "No"}</Pill>;
+    case "account": {
+      // Short account number made from the account id (the same on every admin page)
+      const id = String(value ?? "");
+      return id ? <span title={id} className="font-mono text-[13px]">{`PE-${id.slice(0, 8).toUpperCase()}`}</span> : "-";
+    }
     case "hash": {
       // A long id or transaction hash: shortened, with the full value on hover and a link when the row has one
       const text = String(value);

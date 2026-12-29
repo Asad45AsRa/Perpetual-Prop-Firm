@@ -28,7 +28,7 @@ const config: PageConfig = {
     { key: "payment", label: "Payment", format: "status" },
     { key: "status", label: "Account", format: "status" },
     { key: "stage", label: "Stage" },
-    { key: "accountId", label: "Account ID" },
+    { key: "accountId", label: "Account ID", format: "account" },
     { key: "fundedAccountId", label: "Funded account", hidden: true },
     { key: "paidAt", label: "Paid on", format: "ago" },
   ],

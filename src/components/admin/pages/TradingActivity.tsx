@@ -13,7 +13,7 @@ const orders: PageConfig = {
   readOnly: true,
   columns: [
     { key: "id", label: "Order" },
-    { key: "accountId", label: "Account" },
+    { key: "accountId", label: "Account", format: "account" }, { key: "model", label: "Model" },
     { key: "traderName", label: "Trader" },
     { key: "market", label: "Market" },
     { key: "side", label: "Side", format: "status" },
@@ -41,7 +41,7 @@ const fills: PageConfig = {
   columns: [
     { key: "id", label: "Fill" },
     { key: "orderId", label: "Order" },
-    { key: "accountId", label: "Account" },
+    { key: "accountId", label: "Account", format: "account" }, { key: "model", label: "Model" },
     { key: "market", label: "Market" },
     { key: "side", label: "Side", format: "status" },
     { key: "price", label: "Price", format: "number" },
@@ -71,7 +71,7 @@ const fees: PageConfig = {
   readOnly: true,
   columns: [
     { key: "id", label: "Entry" },
-    { key: "accountId", label: "Account" },
+    { key: "accountId", label: "Account", format: "account" },
     { key: "kind", label: "Type", format: "status" },
     { key: "market", label: "Market" },
     { key: "amount", label: "Amount", format: "pnl" },

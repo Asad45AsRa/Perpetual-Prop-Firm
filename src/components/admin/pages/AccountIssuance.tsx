@@ -293,17 +293,20 @@ function AccountIssuance() {
   const [stage, setStage] = useState<string>(STAGE.challenge);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [capital, setCapital] = useState("");
 
-  const traderOptions = (traders.data?.items ?? []).map((t) => String(t.name));
   const planItems = plans.data?.items ?? [];
   const planLabel = (p: Row) => `${p.name} ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(p.capital))}`;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!traderName.trim()) return setError("Enter the trader email or username.");
     if (!reason.trim()) return setError("Enter a reason so the action is logged.");
+    const needsCapital = !Number(planItems.find((p) => String(p.id) === (planId || String(planItems[0]?.id)))?.capital);
+    if (needsCapital && !(Number(capital) > 0)) return setError("Enter the account capital.");
     setError("");
     issue.mutate(
-      { path: "/admin/issuance", body: { traderName: traderName || traderOptions[0], planId: planId || String(planItems[0]?.id), stage, reason: reason.trim() } },
+      { path: "/admin/issuance", body: { traderName: traderName.trim(), planId: planId || String(planItems[0]?.id), stage, reason: reason.trim(), ...(needsCapital ? { capital: Number(capital) } : {}) } },
       {
         onSuccess: () => {
           toast("Account issued.");
@@ -324,7 +327,10 @@ function AccountIssuance() {
         ) : (
           <form onSubmit={submit} noValidate className="grid gap-4">
             <FormField label="Trader" htmlFor="is-trader">
-              <SelectInput id="is-trader" options={traderOptions} value={traderName || traderOptions[0] || ""} onChange={(e) => setTraderName(e.target.value)} />
+              <TextInput id="is-trader" list="is-trader-list" placeholder="Search or type email / username" value={traderName} onChange={(e) => setTraderName(e.target.value)} />
+              <datalist id="is-trader-list">
+                {(traders.data?.items ?? []).map((t) => <option key={String(t.id)} value={String(t.email)}>{String(t.username ?? t.name)}</option>)}
+              </datalist>
             </FormField>
             <FormField label="Plan" htmlFor="is-plan">
               <select
@@ -336,6 +342,11 @@ function AccountIssuance() {
                 {planItems.map((p) => <option key={String(p.id)} value={String(p.id)}>{planLabel(p)}</option>)}
               </select>
             </FormField>
+            {!Number(planItems.find((p) => String(p.id) === (planId || String(planItems[0]?.id)))?.capital) && (
+              <FormField label="Account capital (USD)" htmlFor="is-capital">
+                <TextInput id="is-capital" type="number" min={1} placeholder="10000" value={capital} onChange={(e) => setCapital(e.target.value)} />
+              </FormField>
+            )}
             <FormField label="Stage" htmlFor="is-stage">
               <SelectInput id="is-stage" options={STAGES} value={stage} onChange={(e) => setStage(e.target.value)} />
             </FormField>

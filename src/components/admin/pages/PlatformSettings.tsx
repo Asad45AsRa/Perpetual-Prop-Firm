@@ -59,8 +59,8 @@ const SECTIONS: Record<string, { title: string; fields: Field[] }> = {
     fields: [
       { key: "kycRequired", label: "KYC required before payout", options: ["yes", "no"] },
       { key: "restrictedCountries", label: "Restricted countries (codes)" },
-      { key: "refundDays", label: "Refund window (days)" },
-      { key: "refundPolicy", label: "Refund policy (short text)" },
+
+
     ],
   },
   plisio: {

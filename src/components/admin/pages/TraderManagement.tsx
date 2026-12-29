@@ -39,6 +39,7 @@ const config: PageConfig = {
   actions: [
     { label: "Suspend", action: "suspend", reason: true, tone: "danger", permission: "traders.suspend", success: "Trader suspended.", show: (r) => r.status === "active" },
     { label: "Restore", action: "unsuspend", tone: "success", permission: "traders.suspend", success: "Trader restored.", show: (r) => r.status === "suspended" },
+    { label: "Send warning", action: "warn", reason: true, permission: "traders.suspend", success: "Warning emailed to the trader.", show: (r) => r.status !== "archived" },
     { label: "Flag", action: "flag", reason: true, permission: "traders.suspend", success: "Trader flagged.", show: (r) => !r.flags },
     { label: "Clear flag", action: "unflag", permission: "traders.suspend", success: "Flag cleared.", show: (r) => !!r.flags },
     { label: "Sign out everywhere", action: "force-logout", confirm: "Sign this trader out of every device?", permission: "traders.suspend", success: "Trader signed out.", show: (r) => r.status !== "archived" },
