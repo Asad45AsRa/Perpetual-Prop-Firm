@@ -16,7 +16,7 @@ const config: PageConfig = {
   resource: "demo-accounts",
   readOnly: true,
   columns: [
-    { key: "id", label: "Demo account" },
+    { key: "id", label: "Demo account", format: "account" },
     { key: "traderName", label: "Trader" },
     { key: "balance", label: "Balance", format: "money" },
     { key: "equity", label: "Equity", format: "money" },
@@ -31,7 +31,7 @@ const config: PageConfig = {
   filters: [{ key: "status", label: "Status" }],
   dateKey: "createdAt",
   actions: [
-    { label: "Restart", action: "restart", confirm: "Reset this demo account to its starting balance?", success: "Demo account restarted.", show: (r) => r.status === "active" },
+    { label: "Restart", action: "restart", confirm: "Reset this demo account to its starting balance?", success: "Demo account restarted.", show: () => false },
     { label: "Close", action: "close", reason: true, tone: "danger", success: "Demo account closed.", show: (r) => r.status === "active" },
   ],
   detailTitle: (r) => `${r.id} · ${r.traderName}`,
