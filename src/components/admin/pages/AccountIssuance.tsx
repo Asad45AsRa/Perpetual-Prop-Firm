@@ -296,7 +296,7 @@ function AccountIssuance() {
   const [capital, setCapital] = useState("");
 
   const planItems = plans.data?.items ?? [];
-  const planLabel = (p: Row) => `${p.name} ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(p.capital))}`;
+  const planLabel = (p: Row) => !Number(p.capital) ? String(p.name) : `${p.name} ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(p.capital))}`;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

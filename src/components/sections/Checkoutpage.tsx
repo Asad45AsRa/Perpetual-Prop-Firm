@@ -22,6 +22,16 @@ import { LeftGlow } from "../../components/sections/LeftGlow";
 
 const CUSTOM_MULTIPLIER = 115;
 
+// One product of GET /payments/products
+type CatalogProduct = {
+  key: string;
+  name: string;
+  multiplier: number | { min: number; max: number };
+  baseMultiplier: number;
+  maxFee: number | { min: number; max: number };
+  rules: { profitTargetPct: number; dailyLossPct: number; maxDrawdownPct: number; profitSplitPct: number };
+};
+
 const PLANS = [
   {
     id: "elite",
@@ -338,9 +348,36 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
     return () => clearTimeout(t);
   }, [embedded]);
 
-  const plan = PLANS.find((p) => p.id === planId)!;
   const isCustom = planId === "custom";
   // Custom par dropdowns ki values, baqi plans par un ki apni fixed rules
+  // Products, fee range / step and limits from the backend (GET /payments/products): disabled products are hidden and the
+  // fee range follows the per-account ceiling. The page never prices anything itself (QA CHK-09).
+  const productsQ = useQuery({
+    queryKey: ["payments", "products"],
+    queryFn: () => api<{ payment: { min: number; max: number; step: number }; products: CatalogProduct[] }>("/payments/products"),
+    staleTime: 60_000,
+  });
+  const catalog = productsQ.data;
+  // Names, multipliers and rules come from the admin settings; the constants above only fill the page while loading
+  const livePlans = PLANS.map((x) => {
+    const c = catalog?.products.find((p) => p.key === PRODUCT_KEY[x.id]);
+    if (!c) return x;
+    const m = c.multiplier;
+    return {
+      ...x,
+      name: c.name,
+      multiplier: c.baseMultiplier,
+      label: typeof m === "number" ? `${m}×` : `${m.min}-${m.max}×`,
+      rules: x.rules && {
+        profitTarget: x.challenge ? `${c.rules.profitTargetPct}%` : "None",
+        maxLoss: `${c.rules.maxDrawdownPct}%`,
+        dailyLoss: `${c.rules.dailyLossPct}%`,
+        profitSplit: `${c.rules.profitSplitPct}%`,
+      },
+    };
+  });
+  const visiblePlans = catalog ? livePlans.filter((x) => catalog.products.some((c) => c.key === PRODUCT_KEY[x.id])) : livePlans;
+  const plan = livePlans.find((p) => p.id === planId)!;
   const r: {
     profitTarget: string;
     maxLoss: string;
@@ -349,15 +386,6 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
   } = isCustom
       ? { profitTarget, maxLoss: drawdown, dailyLoss, profitSplit }
       : plan.rules!;
-  // Products, fee range / step and limits from the backend (GET /payments/products): disabled products are hidden and the
-  // fee range follows the per-account ceiling. The page never prices anything itself (QA CHK-09).
-  const productsQ = useQuery({
-    queryKey: ["payments", "products"],
-    queryFn: () => api<{ payment: { min: number; max: number; step: number }; products: { key: string; maxFee: number | { min: number; max: number } }[] }>("/payments/products"),
-    staleTime: 60_000,
-  });
-  const catalog = productsQ.data;
-  const visiblePlans = catalog ? PLANS.filter((x) => catalog.products.some((c) => c.key === PRODUCT_KEY[x.id])) : PLANS;
   useEffect(() => {
     if (catalog && !visiblePlans.some((x) => x.id === planId) && visiblePlans[0]) setPlanId(visiblePlans[0].id);
   }, [catalog, visiblePlans, planId]);
