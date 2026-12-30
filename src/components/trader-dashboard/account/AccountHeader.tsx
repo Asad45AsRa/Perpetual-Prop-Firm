@@ -93,6 +93,7 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
                   <span className="block text-[11px] leading-[1.4] text-white/50">
                     {a.details}
                     {a.status === "Breached" && <span className="text-[#E14040]"> · Breached</span>}
+                    {a.status !== "Breached" && (a.stage === "Funded Stage" || a.instant) && <span className="text-[#1CB75A]"> · Funded</span>}
                   </span>
                 </button>
               </li>

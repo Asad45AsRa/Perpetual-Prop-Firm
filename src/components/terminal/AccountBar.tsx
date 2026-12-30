@@ -83,6 +83,7 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
                   <span className="mt-[4px] block text-[12px] text-white/50">
                     {a.details}
                     {a.breached && <span className="text-[#E14040]"> · Breached</span>}
+                    {!a.breached && isLive(a) && a.stage === "FUNDED" && <span className="text-[#1CB75A]"> · Funded</span>}
                   </span>
                 </button>
               </li>
