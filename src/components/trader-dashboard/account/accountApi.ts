@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   useAccountStream,
   usePerformance,
@@ -18,6 +18,7 @@ import {
   type ApiTradeHistory,
 } from "@/components/terminal/tradingApi";
 import type { SubAccount } from "../data";
+import { useTabState } from "@/components/terminal/TradingPrefs";
 import type { ClosedTrade, Position } from "./data";
 
 /*
@@ -74,7 +75,8 @@ export function toSubAccount(m: ApiAccount, overview: ApiOverview | null): SubAc
  */
 export function useAccountDashboard() {
   const { metas, status } = useTradingAccounts();
-  const [picked, setPicked] = useState<string | null>(null);
+  // Same saved pick as the terminal and payouts, so the selected account follows the trader across screens
+  const [picked, setPicked] = useTabState<string>("account", "");
   const mode: "loading" | "demo" | "live" = status === "loading" ? "loading" : status === "ready" && metas.length > 0 ? "live" : "demo";
   const selectedId = mode === "live" ? (metas.find((a) => a.id === picked)?.id ?? metas[0].id) : null;
 

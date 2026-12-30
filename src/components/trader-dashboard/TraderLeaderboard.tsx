@@ -8,7 +8,8 @@ import { TRADER_BASE, type TraderRow } from "./data";
 import { useLeaderboard, type LeaderRow } from "./leaderboardApi";
 import { DEFAULT_AVATAR } from "./traderApi";
 
-const usd = (v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+// Net result after fees, to the cent: a fee-only result shows as e.g. -$0.57, never "-$0"
+const usd = (v: number) => `${v < 0 ? "-" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const vol = (v: number) => (v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(1)}K` : `$${Math.round(v)}`);
 const toRow = (r: LeaderRow): TraderRow => ({ rank: r.rank, name: r.name, avatar: r.avatar ?? DEFAULT_AVATAR, pnl: usd(r.pnl), winRate: r.winRatePct == null ? "—" : `${r.winRatePct.toFixed(2)}%`, volume: vol(r.volume), trades: r.trades });
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -32,7 +33,7 @@ function Row({ t, you, cols }: { t: TraderRow; you?: boolean; cols: string }) {
         <Avatar src={t.avatar} />
         <span className="truncate">{t.name}</span>
       </span>
-      <span className="text-[#1CB75A]">{t.pnl}</span>
+      <span className={t.pnl.startsWith("-") ? "text-[#E14040]" : "text-[#1CB75A]"}>{t.pnl}</span>
       <span className="text-white/70">{t.winRate}</span>
       <span className="text-white/70">{t.volume}</span>
       <span className="text-right text-[#1CB75A]">{t.trades}</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Image from "next/image";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
@@ -10,6 +10,7 @@ import { Dropdown } from "@/components/ui/Dropdown";
 import { durationParts, moneyParts, statText, usePublicStats } from "@/lib/publicStats";
 import { NumberedPager, StatusChip, tabChip } from "@/components/affiliate-dashboard/Panel";
 import { accountNo, errorText } from "@/components/terminal/tradingApi";
+import { useTabState } from "@/components/terminal/TradingPrefs";
 import { LifetimeStats } from "../LifetimeStats";
 import { useAccounts, type TradingAccount } from "../traderApi";
 import { Card } from "../account/ui";
@@ -87,7 +88,8 @@ function BalanceCard({ label, value, note }: { label: string; value: number; not
 const field = "flex min-h-[34px] items-center border-[0.57px] border-white/[0.06] bg-white/[0.06] px-[12px] text-[13px] text-white";
 
 function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount[]; eligibility: Record<string, Eligibility | undefined>; onDone: () => void }) {
-  const [account, setAccount] = useState("");
+  // Shared with the terminal and account page; a non-funded pick falls back to the first funded account
+  const [account, setAccount] = useTabState<string>("account", "");
   const [network, setNetwork] = useState("");
   const [address, setAddress] = useState("");
   const [amount, setAmount] = useState("");
@@ -101,9 +103,6 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
   const min = Number(info?.minPayout ?? 0);
   const networks = info?.networks ?? [];
   const net = networks.includes(network) ? network : (networks[0] ?? "");
-  useEffect(() => {
-    if (acct && !account) setAccount(acct.id);
-  }, [acct, account]);
 
   const step = (delta: number) => {
     const current = Number(amount.replace(/[$,]/g, "")) || 0;

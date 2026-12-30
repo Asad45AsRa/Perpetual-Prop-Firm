@@ -94,7 +94,8 @@ export function LeaderboardHeader({ period, podium, large }: { period: string; p
                 {p.name}
               </span>
             </p>
-            <p className="mt-[7px] text-[14px] leading-normal text-[#47a847]">{p.earning}</p>
+            {/* Trader PnL can be negative (fees included): red then */}
+            <p className={cn("mt-[7px] text-[14px] leading-normal", p.earning.startsWith("-") ? "text-[#E14040]" : "text-[#47a847]")}>{p.earning}</p>
           </div>
         ))}
       </div>

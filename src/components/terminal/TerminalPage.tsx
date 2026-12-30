@@ -47,7 +47,7 @@ const TAB_ICON: Record<MobileTab, ReactNode> = {
 /** Figma mobile / tablet bottom bar: Chart | Book | Trade | Positions, frosted accent strip fixed to the bottom (hidden on desktop). */
 function MobileTabBar({ value, onChange, positions, quick, symbol }: { value: MobileTab; onChange: (t: MobileTab) => void; positions: number; quick: ((side: "long" | "short") => void) | null; symbol: string }) {
   return (
-    <nav aria-label="Terminal panels" className="fixed inset-x-0 bottom-0 z-40 bg-gold-accent/25 px-[21px] py-[8px] backdrop-blur-[18px] xl:hidden">
+    <nav aria-label="Terminal panels" className="fixed inset-x-0 bottom-0 z-40 bg-gold-accent/25 px-[21px] py-[8px] backdrop-blur-[18px] lg:hidden">
       {quick && (
         <div className="mx-auto mb-[8px] grid max-w-[620px] grid-cols-2 gap-[6px] bg-[rgba(15,15,15,0.85)] p-[5px]">
           {/* Same look as the order form's Long / Short toggle (tinted fill, coloured text, arrow), symbol small beside */}
@@ -167,7 +167,7 @@ export function TerminalPage() {
   const themeStyle = themeVars(theme) as CSSProperties;
   // Phones and tablets (below xl) show one panel at a time, picked in the bottom tab bar
   const [mobileTab, setMobileTab] = useTabState<MobileTab>("mobileTab", "Chart", MOBILE_TABS);
-  const onlyOn = (t: MobileTab) => (mobileTab === t ? "" : "max-xl:hidden");
+  const onlyOn = (t: MobileTab) => (mobileTab === t ? "" : "max-lg:hidden");
   // Mobile quick Long / Short (Chart and Book tabs): opens the Trade tab with that side selected
   const [pickedSide, setPickedSide] = useState<{ side: "long" | "short"; n: number } | null>(null);
   const quickTrade = (side: "long" | "short") => {
@@ -263,7 +263,7 @@ export function TerminalPage() {
         <TraderSidebar open={menuOpen} onClose={() => setMenuOpen(false)} />
       </div>
 
-      <main className={cn("min-w-0 flex-1 px-[10px] pt-[10px] lg:pt-[23px] xl:pb-[10px]", showQuick ? "pb-[144px]" : "pb-[80px]")}>
+      <main className={cn("min-w-0 flex-1 px-[10px] pt-[10px] lg:pt-[23px] lg:pb-[10px]", showQuick ? "pb-[144px]" : "pb-[80px]")}>
         <h1 className="sr-only">Trading terminal</h1>
         {/* No account: the demo figures in the bar are not the user's, so they are dimmed with the rest */}
         <div className={cn(showNoAccount && "opacity-40 blur-[3px]")}>
@@ -299,20 +299,20 @@ export function TerminalPage() {
         )}
 
         {/* auto + 1fr rows: the tall order form (spans both rows) grows the table row, not the chart row. */}
-        <div inert={showNoAccount || showBreached} className={cn("mt-[10px] grid gap-[10px] xl:grid-rows-[auto_1fr]", bookOpen ? (bookLayout === "large" ? "xl:grid-cols-[minmax(0,1fr)_480px_296px]" : "xl:grid-cols-[minmax(0,1fr)_275px_296px]") : "xl:grid-cols-[minmax(0,1fr)_296px]")}>
-          <div className="flex min-w-0 flex-col gap-[10px] xl:col-start-1 xl:row-start-1">
+        <div inert={showNoAccount || showBreached} className={cn("mt-[10px] grid gap-[10px] lg:grid-cols-[minmax(0,1fr)_296px] lg:grid-rows-[auto_1fr]", bookOpen && (bookLayout === "large" ? "xl:grid-cols-[minmax(0,1fr)_480px_296px]" : "xl:grid-cols-[minmax(0,1fr)_275px_296px]"))}>
+          <div className="flex min-w-0 flex-col gap-[10px] lg:col-start-1 lg:row-start-1">
             <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} feedStatus={ticks[market.symbol]?.feedStatus} />
             <div className={onlyOn("Chart")}>
               <PriceChart market={market} trades={chartTrades} onPickPrice={(price) => setPickedPrice({ price, n: Date.now(), symbol: market.symbol })} />
             </div>
           </div>
 
-          <div ref={panelRef} className={cn(onlyOn("Trade"), "min-w-0 xl:sticky xl:top-[10px] xl:row-span-2 xl:row-start-1 xl:max-h-[var(--panel-max,calc(100vh-20px))] xl:self-start xl:overflow-y-auto xl:overscroll-contain xl:[scrollbar-width:none] xl:[&::-webkit-scrollbar]:hidden", bookOpen ? "xl:col-start-3" : "xl:col-start-2")}>
+          <div ref={panelRef} className={cn(onlyOn("Trade"), "min-w-0 lg:sticky lg:top-[10px] lg:row-span-2 lg:row-start-1 lg:max-h-[var(--panel-max,calc(100vh-20px))] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden lg:col-start-2", bookOpen && "xl:col-start-3")}>
             <OrderForm key={`${account.id}-${market.symbol}`} account={account} market={market} onChanged={stream.refresh} pickedPrice={pickedPrice} pickedSide={pickedSide} />
           </div>
 
           {/* Desktop: shown when the book is toggled open. Mobile / tablet: the Book tab. */}
-          <div className={cn(onlyOn("Book"), "min-w-0 xl:col-start-2 xl:row-start-1", !bookOpen && "xl:hidden")}>
+          <div className={cn(onlyOn("Book"), "min-w-0 lg:max-xl:hidden xl:col-start-2 xl:row-start-1", !bookOpen && "xl:hidden")}>
             {/* Keyed by symbol: grouping steps differ per market, so the book starts fresh on a switch. A book click fills the ticket, so mobile jumps to Trade. */}
             <OrderBook
               key={market.symbol}
@@ -324,7 +324,7 @@ export function TerminalPage() {
             />
           </div>
 
-          <div className={cn(onlyOn("Positions"), "min-w-0 xl:col-start-1 xl:row-start-2", bookOpen && "xl:col-span-2")}>
+          <div className={cn(onlyOn("Positions"), "min-w-0 lg:col-start-1 lg:row-start-2", bookOpen && "xl:col-span-2")}>
             <PositionsPanel account={account} market={market} data={live ? { positions: live.positions, orders: stream.orders, fills: stream.fills, history, funding, refresh: stream.refresh } : null} />
           </div>
         </div>

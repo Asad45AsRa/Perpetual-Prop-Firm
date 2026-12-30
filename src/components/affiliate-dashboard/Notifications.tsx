@@ -3,13 +3,25 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { BarChart3 } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { DASH_ASSETS, type Notification } from "./data";
 
-const ICONS: Notification["icon"][] = ["certificates", "referrals", "commissions", "leaderboard", "giveaways", "payouts"];
+/** Figma notification glyphs (public/images/affiliate-dashboard/icons/notify); the square behind them is drawn in CSS. */
+type Glyph = "doc" | "doc-x" | "shield-check" | "trophy" | "alert" | "lock" | "award";
+
+/** Picks the glyph from the event text, so trader (/trading/notifications) and affiliate feeds share one set. */
+function glyphOf(title: string, icon?: string): Glyph {
+  const t = title.toLowerCase();
+  if (/reject|declin|fail/.test(t)) return "doc-x";
+  if (/certificate/.test(t) || icon === "certificates") return "award";
+  if (/positions? closed|locked/.test(t)) return "lock";
+  if (/breach|limit|liquidat|pending/.test(t)) return "alert";
+  if (/passed|target reached/.test(t) || icon === "giveaways" || icon === "leaderboard") return "trophy";
+  if (/approv|sent|confirm|funded/.test(t) || icon === "commissions") return "shield-check";
+  return "doc";
+}
 
 /** "2026-12-10T21:04:00Z" -> "5m ago" / "3h ago" / "Dec 10". */
 function ago(iso: string) {
@@ -39,10 +51,8 @@ const saveRead = (ids: string[]) => {
   }
 };
 
-function NotificationIcon({ icon }: { icon: Notification["icon"] }) {
-  if (icon === "leaderboard") return <BarChart3 aria-hidden className="h-[16px] w-[16px] text-white" strokeWidth={1.6} />;
-  const size = icon === "giveaways" ? 15 : icon === "certificates" ? 16 : 17;
-  return <Image src={`${DASH_ASSETS}/icons/${icon}.svg`} alt="" width={size} height={size} unoptimized loading="eager" style={{ width: size, height: size }} />;
+function NotificationIcon({ glyph }: { glyph: Glyph }) {
+  return <Image src={`${DASH_ASSETS}/icons/notify/${glyph}.svg`} alt="" width={32} height={32} unoptimized loading="eager" className="h-full w-full" />;
 }
 
 /**
@@ -61,9 +71,9 @@ export function Notifications({ source = "trader" }: { source?: "trader" | "affi
   });
   const [read, setRead] = useState<string[]>([]);
   useEffect(() => setRead(readIds()), []);
-  const items: Notification[] = (feed.data?.items ?? []).map((n) => ({
+  const items: (Omit<Notification, "icon"> & { glyph: Glyph })[] = (feed.data?.items ?? []).map((n) => ({
     id: n.id,
-    icon: n.kind === "payout" ? "payouts" : ICONS.includes(n.icon as Notification["icon"]) ? (n.icon as Notification["icon"]) : "leaderboard",
+    glyph: glyphOf(n.title, n.icon),
     title: n.title,
     body: n.body,
     href: n.href || "#",
@@ -186,8 +196,14 @@ export function Notifications({ source = "trader" }: { source?: "trader" | "affi
                 onClick={() => markRead(n.id)}
                 className="flex items-start gap-[10px] px-[14px] py-[10px] sm:gap-[12px] sm:px-[16px] sm:py-[12px] outline-none transition-colors hover:bg-white/[0.05] focus-visible:bg-white/[0.07]"
               >
-                <span className="mt-[2px] flex h-[30px] w-[30px] sm:h-[34px] sm:w-[34px] shrink-0 items-center justify-center border-[0.7px] border-white/[0.18] bg-[linear-gradient(180deg,rgba(255,255,255,0.10),rgba(255,255,255,0.03))] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
-                  <NotificationIcon icon={n.icon} />
+                {/* Figma: gold square while unread, grey once read */}
+                <span
+                  className={cn(
+                    "mt-[2px] flex h-[30px] w-[30px] shrink-0 border-[0.57px] sm:h-[32px] sm:w-[32px]",
+                    n.unread ? "border-[#99804A]/25 bg-[#99804A]/[0.17]" : "border-white/[0.06] bg-white/[0.06]",
+                  )}
+                >
+                  <NotificationIcon glyph={n.glyph} />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[13px] leading-[1.3] sm:text-[14px] text-white">{n.title}</span>
