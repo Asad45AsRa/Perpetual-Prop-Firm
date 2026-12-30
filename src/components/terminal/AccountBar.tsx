@@ -82,8 +82,21 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
                   <span className="block text-[14px] text-white">{a.name}</span>
                   <span className="mt-[4px] block text-[12px] text-white/50">
                     {a.details}
-                    {a.breached && <span className="text-[#E14040]"> · Breached</span>}
-                    {!a.breached && isLive(a) && a.stage === "FUNDED" && <span className="text-[#1CB75A]"> · Funded</span>}
+                    {(() => {
+                      // Stage note for every account, in the app palette
+                      const [label, color] = a.breached
+                        ? ["Breached", "text-[#E14040]"]
+                        : !isLive(a)
+                          ? [null, ""]
+                          : a.demo
+                            ? ["Demo", "text-[#C9B27A]"]
+                            : a.status === "PASSED"
+                              ? ["Challenge Passed", "text-[#1CB75A]"]
+                              : a.stage === "FUNDED"
+                                ? ["Funded", "text-[#1CB75A]"]
+                                : ["Challenge", "text-[#3253F5]"];
+                      return label && <span className={color}> · {label}</span>;
+                    })()}
                   </span>
                 </button>
               </li>

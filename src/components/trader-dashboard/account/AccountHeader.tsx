@@ -15,6 +15,18 @@ const STAGE_CHIP: Record<SubAccount["stage"], string> = {
   Breached: "border-l-[1.5px] border-[#E14040] bg-[#E14040]/[0.15] text-[#E14040]",
   Demo: "border-l-[1.5px] border-gold-accent bg-gold-accent/[0.15] text-[#C9B27A]",
 };
+/** Stage note after an account's details in the switcher: every account gets one, in the app palette. */
+const stageTag = (a: SubAccount): [string, string] =>
+  a.status === "Breached"
+    ? ["Breached", "text-[#E14040]"]
+    : a.demo
+      ? ["Demo", "text-[#C9B27A]"]
+      : a.status === "Passed"
+        ? ["Challenge Passed", "text-[#1CB75A]"]
+        : a.stage === "Funded Stage" || a.instant
+          ? ["Funded", "text-[#1CB75A]"]
+          : ["Challenge", "text-[#3253F5]"];
+
 const STATUS_CHIP: Record<SubAccount["status"], string> = {
   Active: "border-white/30 bg-white/[0.06] text-white/70",
   Passed: "border-[#1CB75A] bg-[#1CB75A]/[0.12] text-[#1CB75A]",
@@ -92,8 +104,7 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
                   <span className="block text-[13px] leading-[1.35] text-white">{a.name}</span>
                   <span className="block text-[11px] leading-[1.4] text-white/50">
                     {a.details}
-                    {a.status === "Breached" && <span className="text-[#E14040]"> · Breached</span>}
-                    {a.status !== "Breached" && (a.stage === "Funded Stage" || a.instant) && <span className="text-[#1CB75A]"> · Funded</span>}
+                    <span className={stageTag(a)[1]}> · {stageTag(a)[0]}</span>
                   </span>
                 </button>
               </li>

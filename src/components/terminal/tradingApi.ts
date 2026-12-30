@@ -162,6 +162,8 @@ const withSymbol = <T extends { symbol?: string }>(row: any): T => ({ ...row, sy
 
 export type LiveAccount = TerminalAccount & {
   live: true;
+  /** Free demo account (virtual money) */
+  demo: boolean;
   stage: string;
   status: AccountStatus;
   unrealizedPnl: number;
@@ -218,6 +220,7 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     // Backend accounts have no "PE-n" number, so the last 4 characters of the id are used as the short name.
     name: `${meta.plan?.productKey === "DEMO" ? "Demo" : "Account"} #${accountNo(meta)}`,
     details: `${compact(start)} · ${meta.plan?.name ?? meta.stage}`,
+    demo: meta.plan?.productKey === "DEMO",
     active: status === "ACTIVE" || status === "PASSED",
     breached: status === "BREACHED" || status === "DISABLED",
     stage: meta.stage,
