@@ -65,7 +65,8 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
               </button>
             ))}
           </div>
-          <ul role="listbox" aria-label="Trading account">
+          {/* Four accounts visible; the rest scroll (themed scrollbar on the terminal) */}
+          <ul role="listbox" aria-label="Trading account" className="max-h-[248px] overflow-y-auto overscroll-contain">
             {list.map((a) => (
               <li key={a.id}>
                 <button
@@ -79,7 +80,10 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
                   className={cn("w-full border-t border-white/[0.06] px-[10px] py-[9px] text-left hover:bg-white/[0.03]", a.id === account.id && "bg-gold-accent/10")}
                 >
                   <span className="block text-[14px] text-white">{a.name}</span>
-                  <span className="mt-[4px] block text-[12px] text-white/50">{a.details}</span>
+                  <span className="mt-[4px] block text-[12px] text-white/50">
+                    {a.details}
+                    {a.breached && <span className="text-[#E14040]"> · Breached</span>}
+                  </span>
                 </button>
               </li>
             ))}

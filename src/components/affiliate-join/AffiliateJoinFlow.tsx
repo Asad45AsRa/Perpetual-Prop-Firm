@@ -129,7 +129,8 @@ export function AffiliateJoinFlow() {
     [run, router],
   );
 
-  const withPromo = step > 0;
+  // Coin promo card beside every step, the first (email) step included
+  const withPromo = true;
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-ink px-4 py-10">

@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Lock, X, type LucideIcon } from "lucide-react";
+import { Award, Lock, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DASH_ASSETS } from "@/components/affiliate-dashboard/data";
 import { TRADER_BASE } from "./data";
@@ -17,6 +17,8 @@ export type NavItem = {
   locked?: boolean;
   /** Extra routes that also highlight this item (e.g. the demo page lives under Challenges). */
   also?: string[];
+  /** Phones only: desktop reaches it from the topbar instead (Lifetime Payouts pill). */
+  mobileOnly?: boolean;
 };
 
 // TODO(routes): Payouts, Competitions, Purchase History and Settings pages aren't built yet.
@@ -26,6 +28,7 @@ export const NAV: NavItem[] = [
   { label: "Terminal", href: "/terminal", icon: "terminal" },
   { label: "Accounts", href: `${TRADER_BASE}/accounts`, icon: "accounts" },
   { label: "Payouts", href: `${TRADER_BASE}/payouts`, icon: "payouts" },
+  { label: "Payout Certificate", href: `${TRADER_BASE}/certificate`, icon: Award, mobileOnly: true },
   { label: "Competitions", href: `${TRADER_BASE}/competitions`, icon: "competitions", locked: true },
 ];
 
@@ -35,7 +38,7 @@ export const FOOTER_NAV: NavItem[] = [
 ];
 
 function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean; onNavigate: () => void }) {
-  const { label, href, icon: Icon, locked } = item;
+  const { label, href, icon: Icon, locked, mobileOnly } = item;
   const body = (
     <>
       <span className="flex h-[24px] w-[24px] shrink-0 items-center justify-center">
@@ -55,6 +58,7 @@ function NavLink({ item, active, onNavigate }: { item: NavItem; active: boolean;
       ? // Figma: active rule is a white → gold gradient
         "[border-image:linear-gradient(180deg,#FFFFFF_0%,#F1E8D0_45%,#C9B27A_100%)_1] bg-[linear-gradient(90deg,rgba(153,128,74,0.3),rgba(153,128,74,0))] text-white"
       : "border-transparent text-white/50 hover:bg-white/[0.03] hover:text-white/80",
+    mobileOnly && "md:hidden",
   );
 
   if (locked) {

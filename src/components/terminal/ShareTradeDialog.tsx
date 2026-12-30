@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fmtNum, shortSym } from "./data";
+import { fmtNum, getMarketLogo, shortSym } from "./data";
 import { Dialog } from "./ui";
 
 /**
@@ -24,7 +24,7 @@ export type ShareTrade = {
 
 type Ratio = "16:9" | "1:1";
 const SIZE: Record<Ratio, [number, number]> = { "16:9": [596, 336], "1:1": [420, 420] };
-const SCALE = 2; // exported PNG is 2x the design size
+export const SCALE = 2; // exported PNG is 2x the design size
 const GREEN = "#1CB75A";
 const RED = "#E14040";
 
@@ -39,21 +39,55 @@ export function cardFigures(t: ShareTrade) {
   return { closing, posLong, entry, exit: closing ? t.price : null, net, ret };
 }
 
-const money = (n: number) => `${n < 0 ? "-" : ""}$${fmtNum(Math.abs(n))}`;
+export const money = (n: number) => `${n < 0 ? "-" : ""}$${fmtNum(Math.abs(n))}`;
 const pct = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
-const day = (iso: string) => {
+export const day = (iso: string) => {
   const d = new Date(iso);
   return `${d.toLocaleString("en-US", { month: "short", timeZone: "UTC" })} ${String(d.getUTCDate()).padStart(2, "0")} ${d.getUTCFullYear()}`.toUpperCase();
 };
 
-let bgImage: Promise<HTMLImageElement> | null = null;
-const loadBg = () =>
-  (bgImage ??= new Promise((res, rej) => {
+const images = new Map<string, Promise<HTMLImageElement>>();
+const loadImage = (src: string) => {
+  if (!images.has(src))
+    images.set(
+      src,
+      new Promise((res, rej) => {
+        const img = new Image();
+        img.onload = () => res(img);
+        img.onerror = rej;
+        img.src = src;
+      }),
+    );
+  return images.get(src)!;
+};
+export const loadBg = () => loadImage("/images/pnl-card-bg.svg");
+
+// Market logo for the card. Loaded with CORS so the canvas can still be exported: a host without CORS headers
+// (the Hyperliquid CDN) fails here and the next URL is tried. null = no logo loaded (a lettered badge is drawn).
+const logos = new Map<string, Promise<HTMLImageElement | null>>();
+const loadCors = (src: string) =>
+  new Promise<HTMLImageElement>((res, rej) => {
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => res(img);
     img.onerror = rej;
-    img.src = "/images/pnl-card-bg.svg";
-  }));
+    img.src = src;
+  });
+const loadLogo = (symbol: string) => {
+  if (!logos.has(symbol)) {
+    const known = getMarketLogo(symbol);
+    const urls = [known?.icon, ...(known?.fallbacks ?? []), `https://cdn.jsdelivr.net/gh/spothq/cryptocurrency-icons@master/svg/color/${shortSym(symbol).toLowerCase()}.svg`].filter(
+      (u, i, all): u is string => !!u && all.indexOf(u) === i,
+    );
+    logos.set(
+      symbol,
+      urls.reduce<Promise<HTMLImageElement | null>>((prev, url) => prev.then((img) => img ?? loadCors(url).catch(() => null)), Promise.resolve(null)),
+    );
+  }
+  return logos.get(symbol)!;
+};
+// Figma "PNL Certificate": the gold flame on the right (704 x 672 export)
+export const loadFlame = () => loadImage("/images/pnl-card-flame.svg");
 
 async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, showPct: boolean) {
   const [W, H] = SIZE[ratio];
@@ -63,7 +97,7 @@ async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, 
   ctx.scale(SCALE, SCALE);
   const font = getComputedStyle(document.body).fontFamily;
   await document.fonts.ready;
-  const bg = await loadBg();
+  const [bg, flame, logo] = await Promise.all([loadBg(), loadFlame(), loadLogo(t.symbol)]);
 
   // Background (rays + logo) from the Figma export, scaled to cover, anchored top-left so the logo stays put
   ctx.fillStyle = "#0F0F0F";
@@ -74,6 +108,11 @@ async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, 
   const f = cardFigures(t);
   const up = f.net >= 0;
   const R = W - 30;
+  // Flame: right half under the date (16:9), smaller in the top-right corner (1:1)
+  const flameW = ratio === "1:1" ? 120 : 220;
+  const flameH = (flameW * 672) / 704;
+  const flameX = R - flameW;
+  ctx.drawImage(flame, flameX, ratio === "1:1" ? 62 : 80, flameW, flameH);
   const text = (str: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = "left") => {
     ctx.font = `${size}px ${font}`;
     ctx.fillStyle = color;
@@ -95,7 +134,19 @@ async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, 
 
   // Market + side tag
   const top = ratio === "1:1" ? 130 : 101;
-  const symW = text(`${shortSym(t.symbol)}-USD`, 29, top, 16, "#FFFFFF");
+  // Coin logo before the market name (Figma), or a gold lettered badge when no logo loads
+  const logoSize = 16;
+  const logoY = top - 13;
+  if (logo) ctx.drawImage(logo, 29, logoY, logoSize, logoSize);
+  else {
+    ctx.fillStyle = "rgba(153,128,74,0.35)";
+    ctx.beginPath();
+    ctx.arc(29 + logoSize / 2, logoY + logoSize / 2, logoSize / 2, 0, Math.PI * 2);
+    ctx.fill();
+    text(shortSym(t.symbol).slice(0, 1), 29 + logoSize / 2, logoY + 11.5, 8, "#FFFFFF", "center");
+  }
+  const symX = 29 + logoSize + 6;
+  const symW = text(`${shortSym(t.symbol)}-USD`, symX, top, 16, "#FFFFFF") + logoSize + 6;
   ctx.font = `7px ${font}`;
   const side = f.posLong ? "LONG" : "SHORT";
   const sideW = ctx.measureText(side).width + 14;
@@ -107,13 +158,13 @@ async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, 
   const big = showPct ? pct(f.ret) : money(f.net);
   let size = ratio === "1:1" ? 70 : 80;
   ctx.font = `${size}px ${font}`;
-  while (ctx.measureText(big).width > W - 58 && size > 24) ctx.font = `${--size}px ${font}`;
+  // 16:9 keeps the figure left of the flame; 1:1 has it below the flame, full width
+  const maxW = ratio === "1:1" ? W - 58 : flameX - 36;
+  while (ctx.measureText(big).width > maxW && size > 24) ctx.font = `${--size}px ${font}`;
   text(big, 26, top + 100, size, up ? GREEN : RED);
 
-  // Footer: divider, then Return / Entry / Exit, site on the right
+  // Footer: Return / Entry / Exit, site on the right
   const lineY = H - 66;
-  ctx.fillStyle = "rgba(255,255,255,0.1)";
-  ctx.fillRect(30, lineY, W - 60, 0.5);
   const cols: [string, string, string][] = [
     ["Return", pct(f.ret), up ? GREEN : RED],
     ["Entry price", money(f.entry), "#FFFFFF"],
@@ -131,7 +182,7 @@ async function drawCard(canvas: HTMLCanvasElement, t: ShareTrade, ratio: Ratio, 
   text("perpeye.xyz", R, lineY + 37, 9, "#FFFFFF", "right");
 }
 
-const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("PNG export failed"))), "image/png"));
+export const toBlob = (c: HTMLCanvasElement) => new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("PNG export failed"))), "image/png"));
 
 export function ShareTradeDialog({ trade, onClose }: { trade: ShareTrade | null; onClose: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);

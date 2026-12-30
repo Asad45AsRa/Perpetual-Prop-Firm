@@ -106,6 +106,8 @@ function AccountRow({ a }: { a: TradingAccount }) {
         <Link
           href="/terminal"
           aria-label={`Open ${a.plan.name} in the terminal`}
+          // Same saved pick the terminal reads (useTabState "account"), so this account opens there
+          onClick={() => sessionStorage.setItem("perpeye.tab.account", a.id)}
           className="flex h-[30px] w-[30px] shrink-0 max-sm:absolute max-sm:right-[12px] max-sm:top-[12px] items-center justify-center border-[0.57px] border-white/[0.06] bg-white/[0.06] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
         >
           <ArrowUpRight aria-hidden className="h-[15px] w-[15px]" />

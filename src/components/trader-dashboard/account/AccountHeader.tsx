@@ -74,7 +74,8 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
               </button>
             ))}
           </div>
-          <ul id={listId} role="listbox" aria-label="Accounts">
+          {/* Four accounts visible; the rest scroll on the gold gradient scrollbar */}
+          <ul id={listId} role="listbox" aria-label="Accounts" className="max-h-[200px] overflow-y-auto overscroll-contain">
             {shown.map((a) => (
               <li key={a.id} role="option" aria-selected={a.id === account.id}>
                 <button
@@ -89,7 +90,10 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
                   )}
                 >
                   <span className="block text-[13px] leading-[1.35] text-white">{a.name}</span>
-                  <span className="block text-[11px] leading-[1.4] text-white/50">{a.details}</span>
+                  <span className="block text-[11px] leading-[1.4] text-white/50">
+                    {a.details}
+                    {a.status === "Breached" && <span className="text-[#E14040]"> · Breached</span>}
+                  </span>
                 </button>
               </li>
             ))}
