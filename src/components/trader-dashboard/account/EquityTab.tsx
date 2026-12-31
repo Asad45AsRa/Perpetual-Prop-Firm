@@ -57,7 +57,7 @@ function niceStep(span: number) {
 }
 
 function BalanceChart({ series, state }: { series?: SeriesPoint[]; state?: "loading" | "error" | "ready" }) {
-  const [range, setRange] = useState<BalanceRange>("7d");
+  const [range, setRange] = useState<BalanceRange>("All");
   const [hover, setHover] = useState<number | null>(null);
   const gradId = useId();
   // Live: the ledger balance at the end of each UTC day in the range. Demo: the Figma sample.
