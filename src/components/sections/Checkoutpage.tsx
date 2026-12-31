@@ -330,7 +330,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
     const pick = PLANS.find((x) => x.id === q.get("plan"));
     if (pick) setPlanId(pick.id);
     const a = Number(q.get("amount"));
-    if (Number.isInteger(a) && a >= MIN_AMOUNT && a <= MAX_AMOUNT) setAmount(a);
+    if (Number.isInteger(a) && a >= MIN_AMOUNT) setAmount(a);
     const opt = (v: string | null, list: readonly string[], set: (x: string) => void) => v && list.includes(`${v}%`) && set(`${v}%`);
     opt(q.get("pt"), PROFIT_TARGETS, setProfitTarget);
     opt(q.get("dl"), DAILY_LOSS, setDailyLoss);
@@ -494,17 +494,23 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
     }
   };
 
-  // Any whole dollar from $25 to $1,500
+  // Any whole dollar from $25 up to the plan's account size limit
   const STEP = 1;
 
   const setClamped = (n: number) => {
     const step = Math.max(STEP, feeStep);
     const snapped = minFee + Math.round(((n || minFee) - minFee) / step) * step;
-    setAmount(Math.min(catalog?.payment.max ?? MAX_AMOUNT, Math.max(minFee, snapped)));
+    setAmount(Math.min(maxFee, Math.max(minFee, snapped)));
   };
 
   // Preset buttons pick that payment amount
   const addAmount = (n: number) => setClamped(n);
+
+  // Keep the amount inside the selected plan's limit (for example after switching plans)
+  useEffect(() => {
+    const limit = ceilingFee ?? maxFee;
+    if (catalog && amount > limit) setAmount(limit);
+  }, [catalog, amount, maxFee, ceilingFee]);
 
   const sliderFill = Math.min(100, ((amount - minFee) / Math.max(1, maxFee - minFee)) * 100);
 
@@ -609,7 +615,8 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
               {visiblePlans.map((p) => {
                 const selected = p.id === planId;
                 // Selected card: the server quote. Other cards: their fixed multiplier (Capital Your Way: once selected)
-                const price = p.id === planId ? balance : amount * p.multiplier;
+                const cap = catalog?.products.find((c) => c.key === PRODUCT_KEY[p.id as keyof typeof PRODUCT_KEY])?.maxFee;
+                const price = p.id === planId ? balance : Math.min(amount, typeof cap === "number" ? cap : amount) * p.multiplier;
                 return (
                   <button
                     key={p.id}
