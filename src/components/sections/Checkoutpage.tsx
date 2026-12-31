@@ -7,7 +7,7 @@ import { errorText } from "@/components/terminal/tradingApi";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { storeReferralCode } from "../../lib/referral";
+import { getStoredReferralCode, storeReferralCode } from "../../lib/referral";
 import { Dropdown } from "@/components/ui/Dropdown";
 import {
   LuArrowUpRight,
@@ -306,9 +306,13 @@ function PlanIcon({
  * (Figma "Challenges"): no marketing headline, page padding or side glow — the dashboard supplies those.
  */
 export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded?: boolean; accountEmail?: string } = {}) {
-  // Embedded checkout fields (dashboard only). TODO(backend): validate coupon / referral and create the order.
+  // Embedded checkout fields (dashboard only). The backend checks both codes and computes the price.
   const [coupon, setCoupon] = useState("");
   const [referral, setReferral] = useState("");
+  // A code from a referral link is filled in already
+  useEffect(() => {
+    if (embedded) setReferral(getStoredReferralCode());
+  }, [embedded]);
   const [agreed, setAgreed] = useState(false);
   const [needsAgreement, setNeedsAgreement] = useState(false);
 
@@ -434,8 +438,28 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
   const minFee = catalog?.payment.min ?? MIN_AMOUNT;
   const feeStep = catalog?.payment.step ?? 1;
   const maxFee = q?.limits.maxFee ?? (typeof listed === "number" ? listed : (listed?.max ?? MAX_AMOUNT));
-  const discount = 0; // coupon logic yahan connect karna
-  const total = Math.max(amount - discount, 0);
+  const codes = { coupon: coupon.trim() || undefined, referral: referral.trim() || undefined };
+  const hasCode = embedded && !!(codes.coupon || codes.referral);
+  const codeKey = JSON.stringify({ product, amount, ...(custom ? { custom } : {}), ...codes });
+  const [priced, setPriced] = useState<{ key: string; discount: number; total: number; discountPct: number; error?: string } | null>(null);
+  useEffect(() => {
+    if (!hasCode) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      api<{ discount: number; total: number; discountPct: number }>("/payments/discount", { method: "POST", body: JSON.parse(codeKey) })
+        .then((d) => alive && setPriced({ key: codeKey, ...d }))
+        .catch((e) => alive && setPriced({ key: codeKey, discount: 0, total: JSON.parse(codeKey).amount, discountPct: 0, error: errorText(e) }));
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [codeKey, hasCode]);
+  const price = hasCode && priced?.key === codeKey ? priced : null;
+  const checkingCode = hasCode && !price;
+  const discount = price?.discount ?? 0;
+  const total = price?.total ?? amount;
+  const [pending, setPending] = useState(false);
 
   // Checkout (dashboard). With the backend's local free-checkout switch the account is created at once;
   // otherwise the trader is sent to the crypto payment page.
@@ -448,15 +472,18 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
     setBuying(true);
     setBuyError(null);
     setBought(null);
+    setPending(false);
     try {
-      const res = await api<{ free: boolean; invoiceUrl?: string; account?: { id: string; stage: string; startingBalance: string } }>("/payments/checkout", {
+      const res = await api<{ free: boolean; pending?: boolean; invoiceUrl?: string; account?: { id: string; stage: string; startingBalance: string } }>("/payments/checkout", {
         method: "POST",
-        body: { product, amount, ...(custom ? { custom } : {}) },
+        body: { product, amount, ...(custom ? { custom } : {}), ...codes },
       });
       if (res.free && res.account) {
         setBought({ name: `Account #PE-${res.account.id.slice(-4).toUpperCase()}`, size: Number(res.account.startingBalance), stage: res.account.stage });
         // Terminal + dashboard account lists
         await queryClient.invalidateQueries({ queryKey: ["trading", "accounts"] });
+      } else if (res.pending) {
+        setPending(true);
       } else if (res.invoiceUrl) {
         window.location.href = res.invoiceUrl;
       }
@@ -837,6 +864,11 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                     <div className="grid gap-4 border-t border-white/[0.06] px-5 pb-5 pt-4 sm:grid-cols-2">
                       <TextField label="Coupon Code" placeholder="Enter coupon" value={coupon} onChange={setCoupon} />
                       <TextField label="Affiliate Referral Code" placeholder="Enter referral code" value={referral} onChange={setReferral} />
+                      {hasCode && (
+                        <p role="status" className={cn("text-[11px] sm:col-span-2", price?.error ? "text-[#E5484D]" : "text-[#C9B27C]")}>
+                          {!price ? "Checking code…" : price.error ?? (price.discount > 0 ? `${price.discountPct}% discount applied` : "Referral code applied")}
+                        </p>
+                      )}
                     </div>
                   </div>
                   <p className="mt-4 text-[11px] leading-[1.55] text-white/40">
@@ -889,7 +921,7 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                     type="button"
                     // Figma keeps the button white; without the agreement it explains instead of submitting.
                     onClick={() => void getFunded()}
-                    disabled={buying || !!quoteError}
+                    disabled={buying || !!quoteError || checkingCode || !!price?.error}
                     className="mt-5 flex h-[44px] w-full items-center justify-center bg-white text-[14px] text-black outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-[#99804A] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {buying ? "Creating your account…" : "Get Funded"}
@@ -897,6 +929,11 @@ export function CheckoutPage({ embedded = false, accountEmail = "" }: { embedded
                   {needsAgreement && (
                     <p role="alert" className="mt-2 text-[11px] text-[#E5484D]">
                       Please agree to the rules and conditions to continue.
+                    </p>
+                  )}
+                  {pending && (
+                    <p role="status" className="mt-3 text-[12px] text-white/80">
+                      Order received. Nothing to pay; your account will be issued after review.
                     </p>
                   )}
                   {(buyError || quoteError) && (

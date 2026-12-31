@@ -297,6 +297,10 @@ function AccountIssuance() {
 
   const planItems = plans.data?.items ?? [];
   const planLabel = (p: Row) => !Number(p.capital) ? String(p.name) : `${p.name} ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(p.capital))}`;
+  // A plan without a challenge phase (Instant) is issued as Funded only
+  const selectedPlan = planItems.find((p) => String(p.id) === (planId || String(planItems[0]?.id)));
+  const fundedOnly = selectedPlan?.challengeRequired === "no";
+  const issueStage = fundedOnly ? STAGE.funded : stage;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -306,7 +310,7 @@ function AccountIssuance() {
     if (needsCapital && !(Number(capital) > 0)) return setError("Enter the account capital.");
     setError("");
     issue.mutate(
-      { path: "/admin/issuance", body: { traderName: traderName.trim(), planId: planId || String(planItems[0]?.id), stage, reason: reason.trim(), ...(needsCapital ? { capital: Number(capital) } : {}) } },
+      { path: "/admin/issuance", body: { traderName: traderName.trim(), planId: planId || String(planItems[0]?.id), stage: issueStage, reason: reason.trim(), ...(needsCapital ? { capital: Number(capital) } : {}) } },
       {
         onSuccess: () => {
           toast("Account issued.");
@@ -348,7 +352,7 @@ function AccountIssuance() {
               </FormField>
             )}
             <FormField label="Stage" htmlFor="is-stage">
-              <SelectInput id="is-stage" options={STAGES} value={stage} onChange={(e) => setStage(e.target.value)} />
+              <SelectInput id="is-stage" options={fundedOnly ? [STAGE.funded] : STAGES} value={issueStage} onChange={(e) => setStage(e.target.value)} />
             </FormField>
             <FormField label="Reason (saved to audit log)" htmlFor="is-reason" error={error}>
               <TextInput id="is-reason" placeholder="Support compensation" value={reason} onChange={(e) => setReason(e.target.value)} />
