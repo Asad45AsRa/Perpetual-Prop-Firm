@@ -47,7 +47,7 @@ export const day = (iso: string) => {
 };
 
 const images = new Map<string, Promise<HTMLImageElement>>();
-const loadImage = (src: string) => {
+export const loadImage = (src: string) => {
   if (!images.has(src))
     images.set(
       src,

@@ -6,7 +6,9 @@ import Link from "next/link";
 import { ChevronDown, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tabChip } from "@/components/affiliate-dashboard/Panel";
-import { subAccounts, type SubAccount } from "../data";
+import { useCapToRows } from "@/lib/useCapToRows";
+import { StageChip } from "../SubAccounts";
+import { subAccounts, type AccountStage, type SubAccount } from "../data";
 import { PHASES } from "./data";
 
 const STAGE_CHIP: Record<SubAccount["stage"], string> = {
@@ -15,17 +17,17 @@ const STAGE_CHIP: Record<SubAccount["stage"], string> = {
   Breached: "border-l-[1.5px] border-[#E14040] bg-[#E14040]/[0.15] text-[#E14040]",
   Demo: "border-l-[1.5px] border-gold-accent bg-gold-accent/[0.15] text-[#C9B27A]",
 };
-/** Stage note after an account's details in the switcher: every account gets one, in the app palette. */
-const stageTag = (a: SubAccount): [string, string] =>
+/** Stage chip of an account in the switcher (chip colour, label): every account gets one, as on the Home list. */
+const stageTag = (a: SubAccount): [AccountStage, string] =>
   a.status === "Breached"
-    ? ["Breached", "text-[#E14040]"]
+    ? ["Breached", "Breached"]
     : a.demo
-      ? ["Demo", "text-[#C9B27A]"]
+      ? ["Demo", "Demo"]
       : a.status === "Passed"
-        ? ["Challenge Passed", "text-[#1CB75A]"]
+        ? ["Funded Stage", "Challenge Passed"]
         : a.stage === "Funded Stage" || a.instant
-          ? ["Funded", "text-[#1CB75A]"]
-          : ["Challenge", "text-[#3253F5]"];
+          ? ["Funded Stage", "Funded Stage"]
+          : ["Challenge Phase", "Challenge Phase"];
 
 const STATUS_CHIP: Record<SubAccount["status"], string> = {
   Active: "border-white/30 bg-white/[0.06] text-white/70",
@@ -43,6 +45,8 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
   const inactive = accounts.filter((a) => !a.active);
   const shown = tab === "Active" ? active : inactive;
   const history = accounts.filter((a) => a.challengePassed);
+  // Four rows visible, the rest scroll; measured, so it follows the row height (count changes when the list opens)
+  const cap = useCapToRows<HTMLUListElement>(4, open ? shown.length + (tab === "Inactive" ? history.length : 0) : 0);
 
   useEffect(() => {
     if (!open) return;
@@ -87,7 +91,7 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
             ))}
           </div>
           {/* Four accounts visible; the rest scroll on the gold gradient scrollbar */}
-          <ul id={listId} role="listbox" aria-label="Accounts" className="max-h-[200px] overflow-y-auto overscroll-contain">
+          <ul ref={cap.ref} style={cap.style} id={listId} role="listbox" aria-label="Accounts" className={cn(cap.scrolls && "overflow-y-auto overscroll-contain")}>
             {shown.map((a) => (
               <li key={a.id} role="option" aria-selected={a.id === account.id}>
                 <button
@@ -102,10 +106,8 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
                   )}
                 >
                   <span className="block text-[13px] leading-[1.35] text-white">{a.name}</span>
-                  <span className="block text-[11px] leading-[1.4] text-white/50">
-                    {a.details}
-                    <span className={stageTag(a)[1]}> · {stageTag(a)[0]}</span>
-                  </span>
+                  <span className="block text-[11px] leading-[1.4] text-white/50">{a.details}</span>
+                  <StageChip stage={stageTag(a)[0]} label={stageTag(a)[1]} className="mt-[5px]" />
                 </button>
               </li>
             ))}

@@ -28,6 +28,8 @@ export type TraderPayout = {
   status: TraderPayoutStatus;
   /** Live: trader share after the split (demo rows compute it). */
   afterSplit?: number;
+  /** Live, paid payouts only: what its certificate shows */
+  cert?: import("./PayoutCertificate").PayoutCert;
 };
 
 /** 17 rows (Figma "of 17"), newest first. */

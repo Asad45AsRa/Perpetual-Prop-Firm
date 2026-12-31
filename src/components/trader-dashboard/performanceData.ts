@@ -13,7 +13,7 @@ import type { TradingAccount } from "./traderApi";
  * Payouts:     GET /payouts (the trader's payouts; paid = SENT or CONFIRMED)
  */
 
-export type MyPayout = { accountId: string; amount: string; status: string; createdAt: string };
+export type MyPayout = { accountId: string; amount: string; status: string; createdAt: string; updatedAt: string };
 
 export function useMyPayouts() {
   return useQuery({ queryKey: ["payouts", "mine"], queryFn: () => api<MyPayout[]>("/payouts"), staleTime: 60_000, retry: false });

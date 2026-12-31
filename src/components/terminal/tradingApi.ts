@@ -176,6 +176,8 @@ export type LiveAccount = TerminalAccount & {
   breachType: string | null;
   statusReason: string | null;
   riskLevel: string | null;
+  /** A demo that reached its profit target (it ends there: demos have no funded stage) */
+  demoPassed: boolean;
   /** Account summary: room left before each limit, the limits as % of the account, profit still to go, margin split. */
   dailyLossRoom: number;
   dailyLossRatePct: number;
@@ -221,7 +223,9 @@ export function toLiveAccountView(meta: ApiAccount, overview: ApiOverview | null
     name: `${meta.plan?.productKey === "DEMO" ? "Demo" : "Account"} #${accountNo(meta)}`,
     details: `${compact(start)} · ${meta.plan?.name ?? meta.stage}`,
     demo: meta.plan?.productKey === "DEMO",
-    active: status === "ACTIVE" || status === "PASSED",
+    // A passed demo is finished (no funded stage), so it is not active
+    active: status === "ACTIVE" || (status === "PASSED" && meta.plan?.productKey !== "DEMO"),
+    demoPassed: status === "PASSED" && meta.plan?.productKey === "DEMO",
     breached: status === "BREACHED" || status === "DISABLED",
     stage: meta.stage,
     status,

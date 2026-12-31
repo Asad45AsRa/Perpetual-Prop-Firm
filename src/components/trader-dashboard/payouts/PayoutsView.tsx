@@ -15,6 +15,7 @@ import { LifetimeStats } from "../LifetimeStats";
 import { useAccounts, type TradingAccount } from "../traderApi";
 import { Card } from "../account/ui";
 import { PAYOUT_FILTERS, type TraderPayout, type TraderPayoutFilter } from "./data";
+import { PayoutCertificateDialog, type PayoutCert } from "./PayoutCertificate";
 
 /*
  * Live Payouts page:
@@ -37,6 +38,8 @@ type ApiPayout = {
   status: "REQUESTED" | "APPROVED" | "REJECTED" | "SENT" | "CONFIRMED" | "FAILED";
   rejectReason: string | null;
   createdAt: string;
+  updatedAt: string;
+  txHash: string | null;
 };
 
 const NETWORK_LABEL: Record<string, string> = {
@@ -233,7 +236,7 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
   );
 }
 
-const COLS = "grid grid-cols-[70px_minmax(200px,1.6fr)_90px_80px_90px_90px_80px] items-center gap-x-[12px] px-[16px]";
+const COLS = "grid grid-cols-[70px_minmax(200px,1.6fr)_90px_80px_90px_90px_150px] items-center gap-x-[12px] px-[16px]";
 
 function History({ rows }: { rows: TraderPayout[] }) {
   const [filter, setFilter] = useState<TraderPayoutFilter>("All");
@@ -242,6 +245,7 @@ function History({ rows }: { rows: TraderPayout[] }) {
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const shown = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const [cert, setCert] = useState<PayoutCert | null>(null);
 
   return (
     <Card
@@ -268,7 +272,7 @@ function History({ rows }: { rows: TraderPayout[] }) {
       }
     >
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[820px] border-separate border-spacing-0 text-left">
+        <table className="w-full min-w-[890px] border-separate border-spacing-0 text-left">
           <caption className="sr-only">Payout history</caption>
           <thead>
             <tr className={cn(COLS, "h-[47px] bg-white/[0.04] text-[12px] text-white/50")}>
@@ -290,10 +294,15 @@ function History({ rows }: { rows: TraderPayout[] }) {
                 <td>{r.split}%</td>
                 <td className="text-[#1CB75A]">{money0(r.afterSplit ?? (r.amount * r.split) / 100)}</td>
                 <td>{r.method}</td>
-                <td className="text-right">
+                <td className="flex items-center justify-end gap-[8px]">
                   <StatusChip tone={r.status === "Pending" ? "amber" : r.status === "Paid" ? "green" : "muted"} className="h-[22px] text-[12px] leading-normal">
                     {r.status}
                   </StatusChip>
+                  {r.cert && (
+                    <button type="button" onClick={() => setCert(r.cert!)} aria-label={`Payout certificate of ${r.date}`} title="Payout certificate" className="flex h-[22px] items-center px-[6px] text-[11px] text-gold-accent hover:text-white">
+                      Certificate
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -303,6 +312,7 @@ function History({ rows }: { rows: TraderPayout[] }) {
       </div>
 
       <NumberedPager page={current} pages={pages} shown={shown.length} total={filtered.length} onPage={setPage} label="Payout pages" />
+      <PayoutCertificateDialog cert={cert} onClose={() => setCert(null)} />
     </Card>
   );
 }
@@ -338,6 +348,11 @@ export function PayoutsView() {
       afterSplit,
       method: `${p.asset} · ${p.network}`,
       status: p.status === "CONFIRMED" ? "Paid" : p.status === "REJECTED" ? "Rejected" : p.status === "FAILED" ? "Failed" : "Pending",
+      // Paid payouts get a certificate: the trader share, the account and the on-chain transaction
+      cert:
+        p.status === "CONFIRMED"
+          ? { id: p.id, amount: afterSplit, accountLabel: a ? `${accountName(a)} · ${compactSize(Number(a.startingBalance))} account` : `Account #PE-${p.accountId.slice(-4).toUpperCase()}`, issued: p.updatedAt, txHash: p.txHash, network: p.network }
+          : undefined,
     };
   });
 

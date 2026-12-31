@@ -54,6 +54,8 @@ export function AvatarStep({ onSubmit, serverError }: Props) {
                     className={cn(
                       "group relative aspect-square w-full overflow-hidden rounded-full outline-none",
                       "focus-visible:ring-2 focus-visible:ring-gold-accent focus-visible:ring-offset-2 focus-visible:ring-offset-ink",
+                      // The pick keeps the gold ring around its white border, not only while focused
+                      selected && "ring-2 ring-gold-accent ring-offset-2 ring-offset-ink",
                     )}
                   >
                     <Image

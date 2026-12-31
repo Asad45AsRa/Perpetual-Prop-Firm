@@ -29,6 +29,11 @@ const STAGE_CHIP: Record<AccountStage, string> = {
   Demo: "border-l-[1.5px] border-gold-accent bg-gold-accent/[0.15] text-[#C9B27A]",
 };
 
+/** Stage chip (Figma): also used by the account switchers on the account page and in the terminal. */
+export function StageChip({ stage, label = stage, className }: { stage: AccountStage; label?: string; className?: string }) {
+  return <span className={cn("inline-flex h-[20px] items-center px-[8px] text-[10px] leading-none", STAGE_CHIP[stage], className)}>{label}</span>;
+}
+
 /** Small progress ring with the % inside; red once a drawdown limit is fully used. */
 // Figma rule colours: daily = blue, max = red, target = green.
 const RING_COLOR: Record<string, string> = { "Daily DD": "#3253F5", "Max DD": "#E14040", "Profit Target": "#1CB75A" };

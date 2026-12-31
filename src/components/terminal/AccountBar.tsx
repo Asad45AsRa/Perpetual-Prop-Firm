@@ -6,6 +6,9 @@ import { cn } from "@/lib/utils";
 import { Notifications } from "@/components/affiliate-dashboard/Notifications";
 
 import { LifetimePayoutsPill, SignedInUserMenu } from "@/components/trader-dashboard/TraderShell";
+import { StageChip } from "@/components/trader-dashboard/SubAccounts";
+import type { AccountStage } from "@/components/trader-dashboard/data";
+import { useCapToRows } from "@/lib/useCapToRows";
 import { TRADE_COLORS, fmtUsd, terminalAccounts, type TerminalAccount } from "./data";
 import { Divider, Ring, Stat } from "./ui";
 import { useMask } from "./TradingPrefs";
@@ -34,6 +37,8 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
   const inactive = accounts.filter((a) => !a.active);
   const list = tab === "active" ? active : inactive;
   const history = accounts.filter((a) => a.challengePassed);
+  // Four rows visible, the rest scroll (themed scrollbar); measured, so it follows the row height
+  const cap = useCapToRows<HTMLUListElement>(4, open ? list.length + (tab === "inactive" ? history.length : 0) : 0);
 
   return (
     <div ref={ref} className="relative">
@@ -66,7 +71,7 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
             ))}
           </div>
           {/* Four accounts visible; the rest scroll (themed scrollbar on the terminal) */}
-          <ul role="listbox" aria-label="Trading account" className="max-h-[248px] overflow-y-auto overscroll-contain">
+          <ul ref={cap.ref} style={cap.style} role="listbox" aria-label="Trading account" className={cn(cap.scrolls && "overflow-y-auto overscroll-contain")}>
             {list.map((a) => (
               <li key={a.id}>
                 <button
@@ -80,24 +85,22 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
                   className={cn("w-full border-t border-white/[0.06] px-[10px] py-[9px] text-left hover:bg-white/[0.03]", a.id === account.id && "bg-gold-accent/10")}
                 >
                   <span className="block text-[14px] text-white">{a.name}</span>
-                  <span className="mt-[4px] block text-[12px] text-white/50">
-                    {a.details}
-                    {(() => {
-                      // Stage note for every account, in the app palette
-                      const [label, color] = a.breached
-                        ? ["Breached", "text-[#E14040]"]
-                        : !isLive(a)
-                          ? [null, ""]
-                          : a.demo
-                            ? ["Demo", "text-[#C9B27A]"]
-                            : a.status === "PASSED"
-                              ? ["Challenge Passed", "text-[#1CB75A]"]
-                              : a.stage === "FUNDED"
-                                ? ["Funded", "text-[#1CB75A]"]
-                                : ["Challenge", "text-[#3253F5]"];
-                      return label && <span className={color}> · {label}</span>;
-                    })()}
-                  </span>
+                  <span className="mt-[4px] block text-[12px] text-white/50">{a.details}</span>
+                  {(() => {
+                    // Stage chip for every account, as on the Home list (chip colour, label)
+                    const [stage, label]: [AccountStage, string] | [null, null] = a.breached
+                      ? ["Breached", "Breached"]
+                      : !isLive(a)
+                        ? [null, null]
+                        : a.demo
+                          ? ["Demo", "Demo"]
+                          : a.status === "PASSED"
+                            ? ["Funded Stage", "Challenge Passed"]
+                            : a.stage === "FUNDED"
+                              ? ["Funded Stage", "Funded Stage"]
+                              : ["Challenge Phase", "Challenge Phase"];
+                    return stage && <StageChip stage={stage} label={label} className="mt-[6px]" />;
+                  })()}
                 </button>
               </li>
             ))}

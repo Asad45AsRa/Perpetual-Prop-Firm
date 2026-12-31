@@ -3,11 +3,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Check, Link2, LogOut, User } from "lucide-react";
+import { LogOut, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AFFILIATE_PROFILE, currentUser } from "./data";
-import { useReferralLink } from "./affiliateApi";
-import { useMe } from "@/components/trader-dashboard/traderApi";
 
 const item =
   "flex h-[40px] w-full items-center gap-[8px] border-t-[0.7px] border-white/[0.06] px-[12px] text-left text-[12px] leading-normal sm:h-[44px] sm:px-[14px] sm:text-[13px] text-white/50 outline-none transition-colors hover:bg-white/[0.04] hover:text-white focus-visible:bg-white/[0.06] focus-visible:text-white";
@@ -15,14 +13,13 @@ const item =
 type MenuUser = { name: string; avatar: string; subtitle: string };
 
 /**
- * Topbar avatar button + account dropdown (header, My Profile, Copy referral link).
+ * Topbar avatar button + account dropdown (header, My Profile, Sign out). The referral link lives in the affiliate dashboard only.
  * The trader dashboard passes the signed-in `user` and `onSignOut`; the affiliate dashboard still uses its mock user.
  */
 /** profileHref: where "My Profile" goes (affiliate profile by default; the trader dashboard passes its Settings page). */
 export function UserMenu({ user, onSignOut, profileHref = AFFILIATE_PROFILE }: { user?: MenuUser; onSignOut?: () => void; profileHref?: string } = {}) {
   const shown = user ?? { name: currentUser.name, avatar: currentUser.avatar, subtitle: currentUser.levelLabel };
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -49,12 +46,6 @@ export function UserMenu({ user, onSignOut, profileHref = AFFILIATE_PROFILE }: {
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1800);
-    return () => clearTimeout(t);
-  }, [copied]);
-
   // Arrow keys move between menu items.
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -62,20 +53,6 @@ export function UserMenu({ user, onSignOut, profileHref = AFFILIATE_PROFILE }: {
     const items = [...(menuRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
     const i = items.indexOf(document.activeElement as HTMLElement);
     items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
-  };
-
-  // Real referral link, only asked for when the user has the affiliate portal (a trader gets no item and no request)
-  const isAffiliate = useMe().data?.user.portals.includes("AFFILIATE") ?? false;
-  const referralLink = useReferralLink(isAffiliate).data?.link;
-
-  const copyLink = async () => {
-    try {
-      if (!referralLink) return;
-      await navigator.clipboard.writeText(referralLink);
-      setCopied(true);
-    } catch {
-      // Clipboard blocked (e.g. insecure context): leave the menu open so nothing is lost.
-    }
   };
 
   return (
@@ -124,25 +101,12 @@ export function UserMenu({ user, onSignOut, profileHref = AFFILIATE_PROFILE }: {
           <User aria-hidden className="h-[15px] w-[15px]" />
           My Profile
         </Link>
-        {referralLink && (
-          <button type="button" role="menuitem" onClick={copyLink} className={item}>
-            {copied ? (
-              <Check aria-hidden className="h-[15px] w-[15px] text-[#47a847]" />
-            ) : (
-              <Link2 aria-hidden className="h-[15px] w-[15px] -rotate-45" />
-            )}
-            <span className={cn(copied && "text-[#47a847]")}>{copied ? "Copied" : "Copy referral link"}</span>
-          </button>
-        )}
         {onSignOut && (
           <button type="button" role="menuitem" onClick={onSignOut} className={item}>
             <LogOut aria-hidden className="h-[15px] w-[15px]" />
             Sign out
           </button>
         )}
-        <span role="status" className="sr-only">
-          {copied ? "Referral link copied" : ""}
-        </span>
       </div>
     </div>
   );

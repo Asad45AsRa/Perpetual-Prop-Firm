@@ -223,6 +223,7 @@ export function TerminalPage() {
   const live: LiveAccount | null = isLive(account) ? account : null;
   const showNoAccount = noticeReady && noAccount && dismissed !== "none";
   const showBreached = noticeReady && !noAccount && !!live?.breached && dismissed !== live.id;
+  const showDemoPassed = noticeReady && !noAccount && !!live?.demoPassed && dismissed !== live.id;
   const dismiss = () => setDismissed(noAccount ? "none" : (live?.id ?? null));
   // Chart B / S markers: executions of the selected account on the selected market only
   const chartFills = useChartFills(selectedId, market?.symbol ?? "", stream.fills, stream.socketUp);
@@ -276,30 +277,56 @@ export function TerminalPage() {
           <TerminalNotice onDismiss={dismiss} title="No Active Trading Account" titleClass="text-white" actions={<Link href="/dashboard/challenges" className={goldBtn}>Explore Challenges</Link>}>
             You don&apos;t have an active trading account yet. Get started by choosing a challenge and begin your trading journey with Perpeye.
           </TerminalNotice>
+        ) : showDemoPassed && live ? (
+          <TerminalNotice
+            onDismiss={dismiss}
+            title="Demo Passed"
+            titleClass="text-trade-long"
+            actions={
+              <div className="grid grid-cols-2 gap-[10px]">
+                <Link href="/dashboard/demo" className="flex h-[44px] items-center justify-center bg-white/[0.06] px-[12px] text-[14px] text-white transition-colors hover:bg-white/[0.1]">
+                  Start New Demo
+                </Link>
+                <Link href="/dashboard/challenges" className={goldBtn}>
+                  Buy Challenge
+                </Link>
+              </div>
+            }
+          >
+            You reached the demo profit target. Demo accounts have only the challenge phase, so there is no funded stage. Buy a challenge to get funded.
+          </TerminalNotice>
         ) : (
           showBreached && live && (
             <TerminalNotice
               onDismiss={dismiss}
-              title="Account Breached"
+              title={live.demo ? "Demo Breached" : "Account Breached"}
               titleClass="text-trade-short"
               actions={
                 <div className="grid grid-cols-2 gap-[10px]">
                   <Link href="/dashboard" className="flex h-[44px] items-center justify-center bg-white/[0.06] px-[12px] text-[14px] text-white transition-colors hover:bg-white/[0.1]">
                     Go to Dashboard
                   </Link>
-                  <Link href="/dashboard/challenges" className={goldBtn}>
-                    Buy New Challenge
-                  </Link>
+                  {live.demo ? (
+                    <Link href="/dashboard/demo" className={goldBtn}>
+                      Start New Demo
+                    </Link>
+                  ) : (
+                    <Link href="/dashboard/challenges" className={goldBtn}>
+                      Buy New Challenge
+                    </Link>
+                  )}
                 </div>
               }
             >
-              {live.breachType && BREACH_LIMIT[live.breachType] ? `Your account has been breached because you exceeded your ${BREACH_LIMIT[live.breachType]}.` : "Your account has been breached and is no longer active for trading."}
+              {live.breachType && BREACH_LIMIT[live.breachType]
+                ? `Your ${live.demo ? "demo" : "account"} has been breached because you exceeded your ${BREACH_LIMIT[live.breachType]}.`
+                : `Your ${live.demo ? "demo" : "account"} has been breached and is no longer active for trading.`}
             </TerminalNotice>
           )
         )}
 
         {/* auto + 1fr rows: the tall order form (spans both rows) grows the table row, not the chart row. */}
-        <div inert={showNoAccount || showBreached} className={cn("mt-[10px] grid gap-[10px] lg:grid-cols-[minmax(0,1fr)_296px] lg:grid-rows-[auto_1fr]", bookOpen && (bookLayout === "large" ? "xl:grid-cols-[minmax(0,1fr)_480px_296px]" : "xl:grid-cols-[minmax(0,1fr)_275px_296px]"))}>
+        <div inert={showNoAccount || showBreached || showDemoPassed} className={cn("mt-[10px] grid gap-[10px] lg:grid-cols-[minmax(0,1fr)_296px] lg:grid-rows-[auto_1fr]", bookOpen && (bookLayout === "large" ? "xl:grid-cols-[minmax(0,1fr)_480px_296px]" : "xl:grid-cols-[minmax(0,1fr)_275px_296px]"))}>
           <div className="flex min-w-0 flex-col gap-[10px] lg:col-start-1 lg:row-start-1">
             <MarketBar market={market} onPickMarket={() => setMarketOpen(true)} bookOpen={bookOpen} onToggleBook={() => setBookOpen((v) => !v)} feedStatus={ticks[market.symbol]?.feedStatus} />
             <div className={onlyOn("Chart")}>
