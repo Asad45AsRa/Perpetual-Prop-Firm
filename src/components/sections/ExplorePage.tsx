@@ -128,19 +128,118 @@ function slideStyle(offset: number, n: number): React.CSSProperties {
 }
 
 /* ---------- Payouts table data ---------- */
-// 6 addresses, 5 rows dikhti hain (beech wali active). Har PAYOUT_INTERVAL ms baad rotate.
-const PAYOUT_INTERVAL = 10000; // 10 seconds
-const ROW_H = 41;
-const VISIBLE_ROWS = 5;
-const ACTIVE_SLOT = 2;
-// slot 0..4 ke liye: bahar ki rows narrow, beech wali sabse wide
-const SLOT_INSET = [34, 17, 0, 17, 34];
-const SLOT_OPACITY = [0.18, 1, 1, 1, 0.18];
-const SLOT_H = [35, 36, 41, 36, 35];
-const SLOT_TOP = [0, 35, 71, 112, 148];
-const TABLE_H = 183;
-
 const usd0 = (v: number) => `$${Math.round(v).toLocaleString("en-US")}`;
+
+/* ---------- Payout card (demo): drag the thumb to the end, a green "Payout received" notice drops in ---------- */
+const DEMO_LIFETIME = 2410;
+const DEMO_READY = 1789;
+const DEMO_WALLET = "0x0b6a...86ff";
+const THUMB_W = 130;
+
+function PayoutCard({ settledIn }: { settledIn: string }) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const startX = useRef<number | null>(null);
+  const [x, setX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "sending" | "done">("idle");
+  // 0..1 while sending: ready balance counts down, the payout row counts up
+  const [prog, setProg] = useState(0);
+
+  const maxX = () => (trackRef.current ? trackRef.current.clientWidth - THUMB_W : 0);
+
+  const complete = () => {
+    if (phase !== "idle") return;
+    setX(maxX());
+    setPhase("sending");
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 1200);
+      setProg(1 - (1 - k) ** 3);
+      if (k < 1) requestAnimationFrame(step);
+      else setPhase("done");
+    };
+    requestAnimationFrame(step);
+    // back to the start so it can be tried again
+    setTimeout(() => {
+      setPhase("idle");
+      setProg(0);
+      setX(0);
+    }, 5200);
+  };
+
+  const onDown = (e: React.PointerEvent) => {
+    if (phase !== "idle") return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    startX.current = e.clientX - x;
+    setDragging(true);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (startX.current == null) return;
+    setX(Math.min(maxX(), Math.max(0, e.clientX - startX.current)));
+  };
+  const onUp = () => {
+    if (startX.current == null) return;
+    startX.current = null;
+    setDragging(false);
+    if (x >= maxX() * 0.85) complete();
+    else setX(0);
+  };
+
+  const done = phase === "done";
+
+  return (
+    <div className="relative h-[336px] overflow-hidden border-t border-white/10 bg-white/[0.02] px-[24px]">
+      {/* Green notice */}
+      <div
+        role="status"
+        className={`absolute inset-x-[24px] top-[12px] z-10 rounded-[14px] bg-[#13A05A] px-[16px] py-[10px] text-white shadow-[0_8px_24px_rgba(0,0,0,0.35)] transition-[transform,opacity] duration-500 ease-out motion-reduce:transition-none ${done ? "translate-y-0 opacity-100" : "-translate-y-[120%] opacity-0"}`}
+      >
+        <p className="text-[14px] leading-tight">Payout received</p>
+        <p className="mt-[3px] text-[12px] leading-tight text-white/80">+{usd0(DEMO_READY)} · settled in {settledIn}</p>
+      </div>
+
+      <div aria-hidden className="mx-auto mt-[17px] h-[7px] w-[98px] bg-white/10" />
+      <p className="mt-[22px] text-[13px] leading-none text-white/60">Lifetime Payout</p>
+      <p className="mt-[12px] text-[40px] leading-none tracking-[-0.02em] text-white">{usd0(DEMO_LIFETIME + DEMO_READY * prog)}</p>
+
+      <div className="absolute inset-x-[24px] top-[131px] flex h-[42px] items-center justify-between border border-white/10 bg-white/[0.04] px-[28px] text-[13px] font-normal tracking-[-0.01em]">
+        <span className="text-white/80">Ready to withdraw</span>
+        <span className="tabular-nums text-[#3FA66A]">{usd0(DEMO_READY * (1 - prog))}</span>
+      </div>
+
+      {/* Payout row: counts up from +$0 to the sent amount */}
+      <div className="absolute inset-x-[24px] top-[185px] flex h-[42px] items-center justify-between border border-white/10 bg-white/[0.04] px-[28px] text-[13px] font-normal tracking-[-0.01em]">
+        <span className="truncate text-white/80">{DEMO_WALLET}</span>
+        <span className="shrink-0 pl-3 tabular-nums text-[#A8894F]">+{usd0(DEMO_READY * prog)}</span>
+      </div>
+
+      {/* Slide to Withdraw */}
+      <div ref={trackRef} className="absolute inset-x-[24px] top-[262px] h-[57px] touch-none select-none overflow-hidden bg-white/[0.025]">
+        <span className={`absolute inset-y-0 left-[165px] flex items-center text-[14px] text-white/45 transition-opacity duration-300 ${x > 10 ? "opacity-0" : "opacity-100"}`}>
+          Slide to Withdraw
+        </span>
+        <div
+          className={`absolute inset-y-0 left-0 flex items-center justify-end bg-gradient-to-r from-[#f3efe6] via-[#b9a47a] to-[#99804A] p-[5px] motion-reduce:transition-none ${dragging ? "" : "transition-[width] duration-500 ease-out"}`}
+          style={{ width: THUMB_W + x }}
+        >
+          {phase === "sending" && <span className="mr-[16px] text-[14px] text-black/50">Sending…</span>}
+          <button
+            type="button"
+            aria-label="Slide to withdraw"
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={onUp}
+            onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && complete()}
+            className="flex h-full w-[47px] cursor-grab items-center justify-center bg-[#f3efe6] text-[20px] text-[#99804A] active:cursor-grabbing"
+          >
+            &rarr;
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function ExplorePage() {
   // BTC beech mein se start hota hai
@@ -149,9 +248,6 @@ export function ExplorePage() {
 
   const [diagramRef, seen] = useInView<HTMLDivElement>();
 
-  // Payouts rotation: tick badhta hai, settled = exit animation poora hone ka flag
-  const [tick, setTick] = useState(0);
-  const [settled, setSettled] = useState(true);
   // Live figures (GET /stats): programme facts, active traders, the latest paid payouts and the average payout time
   const stats = usePublicStats().data;
   const cardValue: Record<string, string | undefined> = stats
@@ -163,11 +259,7 @@ export function ExplorePage() {
       }
     : {};
   const cards = CARDS.map((c) => ({ ...c, value: cardValue[c.icon] ?? c.value }));
-  const payouts = stats?.recentPayouts.length
-    ? stats.recentPayouts.map((r) => ({ address: r.wallet, amount: `+${usd0(r.amountUsd)}` }))
-    : [{ address: stats ? "No payouts yet" : "Loading payouts…", amount: "" }];
-  const pn = payouts.length;
-  const PILLS = ["24/7 withdrawals", ...(stats?.avgPayoutSeconds != null ? [`Avg payout time ${statText(durationParts(stats.avgPayoutSeconds))}`] : [])];
+  const PILLS = ["24/7 withdrawals", ...(stats?.avgPayoutSeconds != null ? [`Instant payouts Avg time ${statText(durationParts(stats.avgPayoutSeconds))}`] : [])];
 
   const MARKETS = [
     { file: "DOGE1", name: "DOGE" }, { file: "LINK1", name: "LINK" }, { file: "BNB1", name: "BNB" },
@@ -186,19 +278,6 @@ export function ExplorePage() {
     return () => clearInterval(id);
   }, [n]);
 
-  useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const id = setInterval(() => {
-      setTick((k) => k + 1);
-      setSettled(false);
-      if (t) clearTimeout(t);
-      t = setTimeout(() => setSettled(true), 900);
-    }, PAYOUT_INTERVAL);
-    return () => {
-      clearInterval(id);
-      if (t) clearTimeout(t);
-    };
-  }, []);
 
   return (
     <main className="min-h-screen font-sans text-foreground mt-5">
@@ -416,67 +495,22 @@ export function ExplorePage() {
           </div>
           {/* Left: payouts table */}
           <div className="w-full max-w-[455px] md:max-lg:max-w-none lg:w-[clamp(340px,calc(34.8vw_+_3.6px),455px)] lg:shrink-0">
-            {/* Legend: Figma mein table ke upar center */}
-            <div className="mb-3 flex items-center justify-center gap-6 text-[11px] text-muted/70">
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-green-500 shadow-[0_0_4px_1px_rgba(34,197,94,0.55)]" />
-                Live Payouts
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#99804A] shadow-[0_0_3px_1px_rgba(153,128,74,0.45)]" />
-                Perpetual Funding
-              </span>
-            </div>
+            {/* Payout card, Figma group 430x370: legend strip, then the card */}
+            <div className="mx-auto w-full max-w-[430px]">
+              <div className="flex h-[34px] items-center gap-[22px] text-[11px] text-white/55">
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-green-500 shadow-[0_0_4px_1px_rgba(34,197,94,0.55)]" />
+                  Live Payouts
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#99804A] shadow-[0_0_3px_1px_rgba(153,128,74,0.45)]" />
+                  Perpetual Funding
+                </span>
+              </div>
 
-            {/* Rotating rows: har row absolute hai, slot ke hisaab se move hoti hai */}
-            <div className="relative w-full" style={{ height: TABLE_H }}>
-              <div
-                className="absolute border border-white/10 bg-white/[0.02]"
-                style={{
-                  left: 34,
-                  right: 34,
-                  top: 0,
-                  height: TABLE_H,
-                  clipPath: `polygon(0 0, 100% 0, 100% ${SLOT_TOP[1]}px, 0 ${SLOT_TOP[1]}px, 0 ${SLOT_TOP[1] + SLOT_H[1] + SLOT_H[2] + SLOT_H[3]}px, 100% ${SLOT_TOP[1] + SLOT_H[1] + SLOT_H[2] + SLOT_H[3]}px, 100% 100%, 0 100%)`,
-                }}
+              <PayoutCard
+                settledIn={stats?.avgPayoutSeconds != null ? statText(durationParts(stats.avgPayoutSeconds)) : "8.3s"}
               />
-              <div
-                className="absolute border border-white/10 bg-white/[0.03]"
-                style={{ left: 17, right: 17, top: SLOT_TOP[1], height: SLOT_H[1] + SLOT_H[2] + SLOT_H[3] }}
-              />
-
-              {payouts.map((p, i) => {
-                // A single row (no payouts yet) stays in the active slot
-                const rel = pn === 1 ? ACTIVE_SLOT : (((i - tick) % pn) + pn) % pn;
-                const slot = rel === pn - 1 ? (settled ? pn - 1 : -1) : rel;
-                const inView = slot >= 0 && slot < VISIBLE_ROWS;
-                const inset = inView ? SLOT_INSET[slot] : 34;
-                const opacity = inView ? SLOT_OPACITY[slot] : 0;
-                const h = inView ? SLOT_H[slot] : SLOT_H[0];
-                const top = slot < 0 ? -SLOT_H[0] : inView ? SLOT_TOP[slot] : TABLE_H;
-                const isActive = slot === ACTIVE_SLOT;
-
-                return (
-                  <div
-                    key={`${p.address}-${i}`}
-                    className="absolute text-sm transition-[top,height,left,right,opacity] duration-700 ease-in-out motion-reduce:transition-none"
-                    style={{ left: inset, right: inset, top, height: h, opacity }}
-                  >
-                    {/* active gold bg */}
-                    <div
-                      className={`absolute inset-0 bg-gradient-to-r from-[#99804A] to-white transition-opacity duration-700 ${isActive ? "opacity-100" : "opacity-0"}`}
-                    />
-                    <div className="relative flex h-full items-center justify-between gap-4 px-3 md:gap-0 md:px-[41px]">
-                      <span className={`transition-colors duration-700 ${isActive ? "text-black" : "text-white/60"}`}>
-                        {p.address}
-                      </span>
-                      <span className={`transition-colors duration-700 ${isActive ? "text-green-500" : "text-green-500"}`}>
-                        {p.amount}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
             </div>
           </div>
 

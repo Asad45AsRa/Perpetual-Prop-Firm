@@ -43,6 +43,16 @@ const ICONS = {
     ],
     strokeWidth: 1.5,
   },
+  // Payout Certificate (lucide award, 24 box): same white -> gold gradient as the Figma icons when active
+  certificate: {
+    box: 24,
+    kind: "stroke",
+    paths: [
+      "M15.477 12.89L16.992 21.416A0.5 0.5 0 0 1 16.182 21.886L12.602 19.199A1 1 0 0 0 11.405 19.199L7.819 21.885A0.5 0.5 0 0 1 7.009 21.416L8.523 12.89",
+      "M18 8A6 6 0 1 1 6 8A6 6 0 1 1 18 8Z",
+    ],
+    strokeWidth: 1.8,
+  },
   competitions: {
     box: 18,
     kind: "fill",

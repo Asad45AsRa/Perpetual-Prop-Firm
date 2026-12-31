@@ -58,7 +58,7 @@ export function toSubAccount(m: ApiAccount, overview: ApiOverview | null): SubAc
     id: m.id,
     name: `${demo ? "Demo" : "Account"} #${accountNo(m)}`,
     size: compact(start),
-    details: `${compact(start)} · ${m.plan?.name ?? m.stage}`,
+    details: `$${start.toLocaleString("en-US")} · ${m.plan?.name ?? m.stage}`,
     status: breached ? "Breached" : status === "PASSED" ? "Passed" : "Active",
     stage: breached ? "Breached" : demo ? "Demo" : m.stage === "FUNDED" ? "Funded Stage" : "Challenge Phase",
     active: status === "ACTIVE" || status === "PASSED",

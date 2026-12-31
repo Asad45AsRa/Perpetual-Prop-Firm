@@ -118,7 +118,7 @@ export function Leaderboard() {
       {/* Table header bar spans the full card width */}
       <div className="grid h-[42px] shrink-0 grid-cols-[82px_1fr_auto] items-center bg-ink px-[17px] text-[12px] leading-[1.3] text-white/30">
         <span>Rank</span>
-        <span>Trader</span>
+        <span>Affiliate</span>
         <span className="text-right">Total Earning</span>
       </div>
 

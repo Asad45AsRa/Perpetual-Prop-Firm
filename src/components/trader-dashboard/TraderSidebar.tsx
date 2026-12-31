@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Award, Lock, X, type LucideIcon } from "lucide-react";
+import { Lock, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DASH_ASSETS } from "@/components/affiliate-dashboard/data";
 import { TRADER_BASE } from "./data";
@@ -28,7 +28,7 @@ export const NAV: NavItem[] = [
   { label: "Terminal", href: "/terminal", icon: "terminal" },
   { label: "Accounts", href: `${TRADER_BASE}/accounts`, icon: "accounts" },
   { label: "Payouts", href: `${TRADER_BASE}/payouts`, icon: "payouts" },
-  { label: "Payout Certificate", href: `${TRADER_BASE}/certificate`, icon: Award, mobileOnly: true },
+  { label: "Payout Certificate", href: `${TRADER_BASE}/certificate`, icon: "certificate", mobileOnly: true },
   { label: "Competitions", href: `${TRADER_BASE}/competitions`, icon: "competitions", locked: true },
 ];
 
