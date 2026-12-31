@@ -16,6 +16,8 @@ export type FieldSpec = {
   default?: string | number;
   help?: string; // small hint under the label
   lockedOnEdit?: boolean; // cannot be changed once the record exists
+  from?: string; // row key that pre-fills the field, when it differs from `key`
+  nullable?: boolean; // empty (or "auto") is sent as null
 };
 
 // The standard "why are you doing this" input. The answer is stored in the audit log.
@@ -28,7 +30,7 @@ export const REASON_FIELD: FieldSpec = {
 };
 
 function initialValue(f: FieldSpec, row?: Row): string {
-  const raw = row ? row[f.key] : f.default;
+  const raw = row ? row[f.from ?? f.key] : f.default;
   if (raw === undefined || raw === null) return f.type === "select" ? (f.options?.[0] ?? "") : "";
   // A date field shows only the yyyy-mm-dd part of the ISO string
   return f.type === "date" ? String(raw).slice(0, 10) : String(raw);
@@ -97,7 +99,8 @@ export function ActionDialog({
     const body: Row = {};
     fields.forEach((f) => {
       const v = values[f.key];
-      if (f.type === "number") body[f.key] = v === "" ? 0 : Number(v);
+      if (f.nullable && (v.trim() === "" || v === "auto")) body[f.key] = null;
+      else if (f.type === "number") body[f.key] = v === "" ? 0 : Number(v);
       else if (f.type === "date") body[f.key] = v ? new Date(v).toISOString() : "";
       else body[f.key] = f.type === "password" ? v : v.trim();
     });
