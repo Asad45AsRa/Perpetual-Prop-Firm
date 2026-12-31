@@ -169,7 +169,8 @@ export function AccountHeader({
           <span className={cn("mt-[11px] inline-flex h-[34px] items-center px-[11px] text-[12px] leading-none", STAGE_CHIP[account.stage])}>{account.stage}</span>
         </div>
         <div className="flex flex-wrap items-center gap-[10px] sm:pt-[9px]">
-          <span className={cn("inline-flex h-[34px] items-center border-l-[1.5px] px-[11px] text-[12px] leading-none", STATUS_CHIP[account.status])}>{account.status}</span>
+          {/* Skip the status chip when the stage chip already says it (Breached) */}
+          {account.status !== account.stage && <span className={cn("inline-flex h-[34px] items-center border-l-[1.5px] px-[11px] text-[12px] leading-none", STATUS_CHIP[account.status])}>{account.status}</span>}
           <AccountSwitcher account={account} accounts={accounts} onChange={onChange} />
           {/* A breached account can't trade: show the button greyed out, not a link */}
           {account.status === "Breached" ? (
