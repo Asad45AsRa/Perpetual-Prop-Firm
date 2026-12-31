@@ -147,7 +147,7 @@ function RequestPayout({ funded, eligibility, onDone }: { funded: TradingAccount
           label="Account"
           value={acct?.id ?? ""}
           onChange={setAccount}
-          options={funded.map((a) => ({ value: a.id, label: `${accountName(a)} · ${compactSize(Number(a.startingBalance))} · ${a.plan.name}` }))}
+          options={funded.map((a) => ({ value: a.id, label: `${accountName(a)} · $${Number(a.startingBalance).toLocaleString("en-US", { maximumFractionDigits: 2 })} · ${a.plan.name}` }))}
           className="min-h-[34px] w-full"
           buttonClassName={cn(field, "w-full pr-[12px] hover:border-gold-accent/50")}
           chevronClassName="h-[14px] w-[14px]"

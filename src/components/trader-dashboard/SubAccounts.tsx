@@ -86,7 +86,7 @@ function AccountRow({ a }: { a: TradingAccount }) {
     ...(risk?.profitTarget.enabled ? [gauge("Profit Target", risk.profitTarget.progressPct, risk.profitTarget.ratePct)] : []),
   ];
   return (
-    <li className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-3 sm:flex-nowrap border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
+    <li className="relative flex flex-wrap items-center justify-between gap-x-3 gap-y-3 border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[12px] py-[12px]">
       <div className="min-w-0 max-sm:pr-[40px] sm:min-w-[110px] sm:flex-1">
         {/* The backend has no account number yet: plan + short id keep rows apart. */}
         <p className="text-[14px] leading-[1.3] text-white">
@@ -102,7 +102,7 @@ function AccountRow({ a }: { a: TradingAccount }) {
       </div>
       {/* Phones (Figma mobile): rings on one row under the name, arrow pinned top-right.
           From sm the rings stay in front of the name on one line; the name block shrinks (its text wraps) instead. */}
-      <div className="flex items-center gap-[10px] max-sm:basis-full sm:shrink-0 2xl:gap-[12px]">
+      <div className="flex items-center gap-[10px] max-sm:basis-full sm:ml-auto sm:shrink-0 2xl:gap-[12px]">
         <div className="flex items-center gap-[10px] max-sm:w-full 2xl:gap-[12px]">
           {gauges.map((g) => (
             <Ring key={g.label} gauge={g} />
@@ -189,7 +189,7 @@ export function SubAccounts() {
         </div>
       </div>
 
-      <dl className="mt-[16px] grid grid-cols-2 gap-[8px] sm:grid-cols-4">
+      <dl className="mt-[16px] grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-[8px]">
         {totals.map(({ label, value, icon }) => {
           return (
             <div key={label} className="flex items-center gap-[6px] border-[0.7px] border-white/[0.06] bg-white/[0.03] px-[8px] py-[10px]">
@@ -197,14 +197,14 @@ export function SubAccounts() {
               <Image src={TOTAL_ICONS[icon]} alt="" width={32} height={32} unoptimized className="h-[28px] w-[28px] shrink-0" />
               <div className="min-w-0">
                 <dt className="whitespace-nowrap text-[9px] uppercase leading-[1.2] tracking-[0.05em] text-white/40">{label}</dt>
-                <dd className="mt-[2px] whitespace-nowrap text-[14px] leading-[1.2] text-white">{value}</dd>
+                <dd className="mt-[2px] truncate text-[14px] leading-[1.2] text-white">{value}</dd>
               </div>
             </div>
           );
         })}
       </dl>
 
-      <ul ref={list.ref} style={list.style} className={cn("mt-[12px] flex flex-col gap-[8px]", list.scrolls && CAPPED_SCROLL)}>
+      <ul ref={list.ref} style={list.style} className={cn("mt-[12px] flex flex-col gap-[8px]", list.scrolls && cn(CAPPED_SCROLL, "pr-[10px]"))}>
         {shown.map((a) => (
           <AccountRow key={a.id} a={a} />
         ))}
