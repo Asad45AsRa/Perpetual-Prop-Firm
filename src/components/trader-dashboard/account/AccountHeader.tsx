@@ -113,9 +113,20 @@ function AccountSwitcher({ account, accounts, onChange }: { account: SubAccount;
             ))}
             {tab === "Inactive" &&
               history.map((a) => (
-                <li key={`history-${a.id}`} role="option" aria-selected={false} aria-disabled="true" className="border-t-[0.7px] border-white/[0.06] px-[10px] py-[8px]">
-                  <span className="block text-[13px] leading-[1.35] text-white/70">{a.name}</span>
-                  <span className="block text-[11px] leading-[1.4] text-[#1CB75A]">Challenge Phase passed</span>
+                // The passed challenge phase of a funded account (same account): opens that account
+                <li key={`history-${a.id}`} role="option" aria-selected={false}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChange(a.id);
+                      setOpen(false);
+                    }}
+                    className="block w-full border-t-[0.7px] border-white/[0.06] px-[10px] py-[8px] text-left transition-colors hover:bg-white/[0.05]"
+                  >
+                    <span className="block text-[13px] leading-[1.35] text-white">{a.name}</span>
+                    <span className="block text-[11px] leading-[1.4] text-white/50">{a.details}</span>
+                    <StageChip stage="Funded Stage" label="Challenge Passed" className="mt-[5px]" />
+                  </button>
                 </li>
               ))}
             {shown.length === 0 && (tab === "Active" || history.length === 0) && <li className="border-t-[0.7px] border-white/[0.06] px-[10px] py-[12px] text-[11px] text-white/50">No {tab.toLowerCase()} accounts.</li>}

@@ -11,8 +11,31 @@ import { DASH_ASSETS, type Notification } from "./data";
 /** Figma notification glyphs (public/images/affiliate-dashboard/icons/notify); the square behind them is drawn in CSS. */
 type Glyph = "doc" | "doc-x" | "shield-check" | "trophy" | "alert" | "lock" | "award";
 
+/**
+ * Affiliate notifications ("Perpeye - Affiliate Dashboard Notifications" sheet), by exact title.
+ * shortcut: the sheet's own bag / coins / wallet / undo / target / clock / cash / diamond / crown / gift / percent icons are not
+ * in the project yet, so the closest existing glyph stands in; swap the value here once the SVGs are added to icons/notify.
+ */
+const AFFILIATE_GLYPH: Record<string, Glyph> = {
+  "New Referral Purchase": "doc",
+  "Commission Earned": "shield-check",
+  "Commission Available": "shield-check",
+  "Commission Reversed": "doc-x",
+  "Payout Threshold Reached": "trophy",
+  "Payout Requested": "doc",
+  "Payout Approved": "shield-check",
+  "Payout Completed": "shield-check",
+  "AXIS Level Unlocked": "award",
+  "ONYX Level Unlocked": "award",
+  "APEX Level Unlocked": "trophy",
+  "Giveaway Reward Unlocked": "trophy",
+  "Commission Rate Updated": "doc",
+  "Affiliate Account Suspended": "alert",
+};
+
 /** Picks the glyph from the event text, so trader (/trading/notifications) and affiliate feeds share one set. */
 function glyphOf(title: string, icon?: string): Glyph {
+  if (AFFILIATE_GLYPH[title]) return AFFILIATE_GLYPH[title];
   const t = title.toLowerCase();
   if (/reject|declin|fail/.test(t)) return "doc-x";
   if (/certificate/.test(t) || icon === "certificates") return "award";

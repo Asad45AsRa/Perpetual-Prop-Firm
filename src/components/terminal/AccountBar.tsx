@@ -106,9 +106,22 @@ function AccountSwitcher({ account, accounts, onSelect }: { account: TerminalAcc
             ))}
             {tab === "inactive" &&
               history.map((a) => (
-                <li key={`history-${a.id}`} className="border-t border-white/[0.06] px-[10px] py-[9px]">
-                  <span className="block text-[14px] text-white/70">{a.name}</span>
-                  <span className="mt-[4px] block text-[12px] text-[#1CB75A]">Challenge Phase passed</span>
+                // The passed challenge phase of a funded account (same account): opens that account
+                <li key={`history-${a.id}`}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    onClick={() => {
+                      onSelect(a.id);
+                      setOpen(false);
+                    }}
+                    className="w-full border-t border-white/[0.06] px-[10px] py-[9px] text-left hover:bg-white/[0.03]"
+                  >
+                    <span className="block text-[14px] text-white">{a.name}</span>
+                    <span className="mt-[4px] block text-[12px] text-white/50">{a.details}</span>
+                    <StageChip stage="Funded Stage" label="Challenge Passed" className="mt-[6px]" />
+                  </button>
                 </li>
               ))}
             {list.length === 0 && (tab === "active" || history.length === 0) && <li className="border-t border-white/[0.06] px-[10px] py-[12px] text-[12px] text-white/40">No {tab} accounts</li>}

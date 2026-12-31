@@ -29,6 +29,7 @@ export function PayoutCertificate() {
   const { data: me } = useMe();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [note, setNote] = useState<string | null>(null);
+  const empty = total <= 0;
   const name = me ? displayName(me.user) : "Trader";
   const avatar = me?.user.avatar ?? null;
 
@@ -39,7 +40,7 @@ export function PayoutCertificate() {
   }, [total, last, name, avatar]);
 
   const download = async () => {
-    if (!canvas.current) return;
+    if (!canvas.current || empty) return;
     const url = URL.createObjectURL(await toBlob(canvas.current));
     const a = document.createElement("a");
     a.href = url;
@@ -48,7 +49,7 @@ export function PayoutCertificate() {
     URL.revokeObjectURL(url);
   };
   const copy = async () => {
-    if (!canvas.current) return;
+    if (!canvas.current || empty) return;
     try {
       await navigator.clipboard.write([new ClipboardItem({ "image/png": toBlob(canvas.current) })]);
       setNote("Certificate copied to the clipboard.");
@@ -65,11 +66,18 @@ export function PayoutCertificate() {
         <canvas ref={canvas} aria-label="Lifetime payout certificate preview" className="h-auto w-full" />
       </div>
       <div className="mt-[14px] flex flex-col gap-[8px]">
-        {note && <p role="status" className="text-[12px] text-white/60">{note}</p>}
-        <button type="button" onClick={() => void download()} className="flex h-[40px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] text-[13px] text-ink transition-opacity hover:opacity-90">
+        {/* No paid payout yet: nothing worth saving, so both buttons stay off */}
+        {empty ? (
+          <p role="status" className="border-l-[1.5px] border-gold-accent bg-gold-accent/10 px-[10px] py-[8px] text-[12px] leading-[1.4] text-[#C9B27A]">
+            Nothing to download yet. Your certificate unlocks with your first paid payout.
+          </p>
+        ) : (
+          note && <p role="status" className="text-[12px] text-white/60">{note}</p>
+        )}
+        <button type="button" disabled={empty} onClick={() => void download()} className="flex h-[40px] items-center justify-center bg-[linear-gradient(90deg,#FFFFFF_6.863%,#99804A_88.235%)] text-[13px] text-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:opacity-40">
           Download PNG
         </button>
-        <button type="button" onClick={() => void copy()} className="flex h-[40px] items-center justify-center bg-white/[0.06] text-[13px] text-white hover:bg-white/10">
+        <button type="button" disabled={empty} onClick={() => void copy()} className="flex h-[40px] items-center justify-center bg-white/[0.06] text-[13px] text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:text-white/40 disabled:hover:bg-white/[0.06]">
           Copy PNG
         </button>
       </div>
