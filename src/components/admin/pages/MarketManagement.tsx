@@ -121,7 +121,7 @@ const config: PageConfig = {
 
 // Progress toward the verified launch list required by the project brief
 function LaunchProgress() {
-  const { data } = useAdminQuery<ListResponse<Record<string, unknown>>>("markets", "/admin/markets?pageSize=100&view=progress");
+  const { data } = useAdminQuery<ListResponse<Record<string, unknown>>>("markets", "/admin/markets?pageSize=500&view=progress");
   const verified = (data?.items ?? []).filter((m) => m.verified === true).length;
   return (
     <Card title="Launch list">
@@ -133,7 +133,7 @@ function LaunchProgress() {
 
 // Markets traders can use right now, in their own section
 function ActiveMarkets() {
-  const { data } = useAdminQuery<ListResponse<Record<string, unknown>>>("markets", "/admin/markets?pageSize=100&status=enabled");
+  const { data } = useAdminQuery<ListResponse<Record<string, unknown>>>("markets", "/admin/markets?pageSize=500&status=enabled");
   const items = data?.items ?? [];
   return (
     <Card title={`Active markets (${items.length})`}>
