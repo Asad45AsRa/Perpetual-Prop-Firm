@@ -23,11 +23,14 @@ const config: PageConfig = {
   fields: [
     { key: "title", label: "Title", required: true },
     { key: "body", label: "Message", type: "textarea", required: true, placeholder: "What should traders know?" },
-    { key: "audience", label: "Audience", type: "select", options: ["All Traders", "Challenge Traders", "Funded Traders", "Affiliates"] },
+    { key: "audience", label: "Audience", type: "select", options: ["All Traders", "Challenge Traders", "Funded Traders", "Affiliates", "One email address"] },
+    { key: "recipientEmail", label: "Recipient email (only for One email address)", type: "email", placeholder: "trader@example.com" },
     { key: "type", label: "Type", type: "select", options: ["info", "warning", "banner"], help: "A banner stays pinned at the top of the trader dashboard." },
     // The labels of "Email" must match ANNOUNCEMENT_TOPICS in the backend email.service.ts
-    { key: "emailTopic", label: "Email", type: "select", options: ["No email", "Platform update", "Maintenance", "Giveaway", "Exclusive offer", "Custom banner"], help: "Sends this announcement by email to the audience, with the banner of the topic." },
-    { key: "sender", label: "Send from", type: "select", options: ["noreply@perpeye.xyz", "support@perpeye.xyz"] },
+    { key: "emailTopic", label: "Email", type: "select", options: ["No email", "Platform update", "Maintenance", "Giveaway", "Exclusive offer", "Custom banner", "General message"], help: "Sends this announcement by email to the audience, with the banner of the topic." },
+    { key: "sender", label: "Send from", type: "select", options: ["noreply@perpeye.xyz", "support@perpeye.xyz", "info@perpeye.xyz"] },
+    // The labels must match CERTIFICATE_CHOICES in the backend certificate-mail.ts
+    { key: "certificate", label: "Attach certificate", type: "select", options: ["None", "Affiliate certificate", "Challenge pass certificate", "Payout certificate", "Lifetime payout certificate"], help: "Each person gets their own certificate. People who have not earned it are skipped." },
     { key: "emailHighlight", label: "Highlighted line in the email (optional)", placeholder: "27 Dec 2026 | 02:00 - 02:30" },
     { key: "bannerImage", label: "Own banner image (optional)", type: "image", help: "JPG or PNG, about 2:1. Replaces the topic banner. Required for Custom banner." },
     { key: "scheduledAt", label: "Publish on (optional)", type: "date" },
