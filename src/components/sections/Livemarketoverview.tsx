@@ -2,47 +2,32 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { FiChevronLeft, FiChevronRight, FiSearch } from "react-icons/fi";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { RightGlow } from "../../components/sections/RightGlow";
 import { LeftGlow } from "../../components/sections//LeftGlow";
 
 /* ----------------------------- config ----------------------------- */
 
-const HL_INFO = "https://api.hyperliquid.xyz/info";
 const REFRESH_MS = 5000;
 const PAGE_SIZE = 10;
-
-// "" = main Hyperliquid dex (crypto), baqi HIP-3 dexes (stocks/commodities/fx/indices).
-// Agar koi dex fail ho jaye to baqi chalte rahenge.
-const DEXES = ["", "xyz"];
 
 const TABS = ["All", "Crypto", "Commodities", "FX", "Stocks", "Indices"] as const;
 type Tab = (typeof TABS)[number];
 
-const STOCKS = new Set([
-  "TSLA", "NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "META", "COIN", "HOOD",
-  "MSTR", "PLTR", "AMD", "INTC", "NFLX", "ORCL", "CRCL", "BABA", "MU", "TSM",
-]);
-const COMMODITIES = new Set([
-  "GOLD", "SILVER", "COPPER", "PLATINUM", "PALLADIUM", "CL", "WTI", "OIL",
-  "BRENTOIL", "NATGAS", "URANIUM",
-]);
-const FX = new Set(["EUR", "JPY", "GBP", "CHF", "AUD", "CAD", "DXY", "USDJPY", "EURUSD"]);
-const INDICES = new Set(["XYZ100", "SP500", "US500", "NDX", "US100", "DJI", "JP225", "KR200"]);
-
-function categoryOf(base: string): Exclude<Tab, "All"> {
-  const b = base.toUpperCase();
-  if (STOCKS.has(b)) return "Stocks";
-  if (COMMODITIES.has(b)) return "Commodities";
-  if (FX.has(b)) return "FX";
-  if (INDICES.has(b)) return "Indices";
-  return "Crypto";
-}
+// Backend (admin) ka marketType -> page ke tabs
+const CATEGORY: Record<string, Exclude<Tab, "All">> = {
+  CRYPTO: "Crypto",
+  EQUITY: "Stocks",
+  COMMODITY: "Commodities",
+  FX: "FX",
+  INDEX: "Indices",
+};
 
 /* ------------------------------ types ----------------------------- */
 
 type Market = {
-  key: string; // unique (dex:name)
+  key: string; // backend symbol
   symbol: string; // display, e.g. BTC
   iconName: string; // hyperliquid icon name
   leverage: number;
@@ -96,46 +81,36 @@ function formatChange(n: number) {
   return `${n > 0 ? "+" : ""}${v === "-0.0" ? "0.0" : v}%`;
 }
 
-async function fetchDex(dex: string, signal: AbortSignal): Promise<Market[]> {
-  const res = await fetch(HL_INFO, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(
-      dex ? { type: "metaAndAssetCtxs", dex } : { type: "metaAndAssetCtxs" }
-    ),
-    signal,
-  });
-  if (!res.ok) throw new Error(`Hyperliquid ${res.status}`);
-  const [meta, ctxs] = (await res.json()) as [
-    { universe: { name: string; maxLeverage: number; isDelisted?: boolean }[] },
-    {
-      markPx: string;
-      prevDayPx: string;
-      dayNtlVlm: string;
-      openInterest: string;
-    }[],
-  ];
+type ApiMarket = {
+  symbol: string; // "BTC" ya "XYZ:NVDA"
+  marketType: string;
+  maxLeverage: number;
+  price: string | null;
+  change24hPct: string | null;
+  volume24hUsd: string | null;
+  openInterestUsd: string | null;
+};
 
-  const out: Market[] = [];
-  meta.universe.forEach((u, i) => {
-    const c = ctxs[i];
-    if (!c || u.isDelisted) return;
-    const mark = parseFloat(c.markPx);
-    const prev = parseFloat(c.prevDayPx);
-    const base = u.name.includes(":") ? u.name.split(":")[1] : u.name;
-    out.push({
-      key: u.name,
+const num = (v: string | null) => (v === null ? NaN : Number(v));
+
+// Sirf wahi markets jo admin panel mein enabled hain
+async function fetchMarkets(signal: AbortSignal): Promise<Market[]> {
+  const { markets } = await api<{ markets: ApiMarket[] }>("/terminal/markets", { signal });
+  return markets.map((m) => {
+    const [first, second] = m.symbol.split(":");
+    const base = second ?? first;
+    return {
+      key: m.symbol,
       symbol: base,
-      iconName: u.name,
-      leverage: u.maxLeverage,
-      price: mark,
-      change24h: prev > 0 ? ((mark - prev) / prev) * 100 : 0,
-      volume24h: parseFloat(c.dayNtlVlm),
-      openInterest: parseFloat(c.openInterest) * mark,
-      category: dex ? categoryOf(base) : "Crypto",
-    });
+      iconName: second ? `${first.toLowerCase()}:${second}` : m.symbol,
+      leverage: m.maxLeverage,
+      price: num(m.price),
+      change24h: num(m.change24hPct),
+      volume24h: num(m.volume24hUsd),
+      openInterest: num(m.openInterestUsd),
+      category: CATEGORY[m.marketType] ?? "Crypto",
+    };
   });
-  return out;
 }
 
 /* ---------------------------- sub-components ---------------------- */
@@ -231,7 +206,7 @@ export function LiveMarketOverview({ longShort }: Props) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
 
-  // Real-time: har 5s par Hyperliquid se refresh
+  // Real-time: har 5s par backend se refresh
   useEffect(() => {
     let alive = true;
     let ctrl = new AbortController();
@@ -239,14 +214,13 @@ export function LiveMarketOverview({ longShort }: Props) {
     async function load() {
       ctrl.abort();
       ctrl = new AbortController();
-      const results = await Promise.allSettled(
-        DEXES.map((d) => fetchDex(d, ctrl.signal))
-      );
-      if (!alive) return;
-      const all = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
-      if (all.length) {
-        all.sort((a, b) => b.openInterest - a.openInterest);
+      try {
+        const all = await fetchMarkets(ctrl.signal);
+        if (!alive) return;
+        all.sort((a, b) => (b.openInterest || 0) - (a.openInterest || 0));
         setMarkets(all);
+      } catch {
+        // Request fail ho to purana data rehne do, agli baar dobara
       }
     }
 
